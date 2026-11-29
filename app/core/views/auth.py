@@ -194,7 +194,6 @@ def landing(request):
     if role in ROLE_DASHBOARD:
         return redirect_to_dashboard(role)
     return render(request, 'auth/landing.html', {
-        'login_url': safe_reverse('login'),
         'register_url': safe_reverse('register'),
         'portal_urls': {role: safe_reverse(name) for role, name in ROLE_LOGIN.items()},
     })
