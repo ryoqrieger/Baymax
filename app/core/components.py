@@ -226,6 +226,7 @@ DEPARTMENT_AT_RISK_PCT = 60      # Challenged + Critical share of a department a
 LLM_REASONING_HEADROOM_TOKENS = 500
 
 # ── AI status description (TriageAgent) ───────────────────────────────────────
+DB_CONN_MAX_AGE = 60             # seconds Django keeps its own (session) DB connection open between requests
 TRIAGE_RETRY_SECONDS = 5 * 60    # after an AI failure, wait this long before asking again
 
 # Standard score bands, highest lower-bound first: (minimum total, wording).

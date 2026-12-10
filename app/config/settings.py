@@ -14,6 +14,8 @@ import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
+from core.components import DB_CONN_MAX_AGE
+
 BASE_DIR = Path(__file__).resolve().parent.parent  # = app/
 
 # Load app/.env if it exists. On Vercel there is no .env file; the real
@@ -96,6 +98,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    'core.middleware.RequestDatabaseMiddleware',  # first: one DB connection per request + Server-Timing
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',  # must be second
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -129,7 +132,7 @@ TEMPLATES = [
 # ── Database ──────────────────────────────────────────────────────────────────
 _database_url = os.environ.get('DATABASE_URL', '').strip()
 if _database_url:
-    DATABASES = {'default': dj_database_url.parse(_database_url, conn_max_age=0)}
+    DATABASES = {'default': dj_database_url.parse(_database_url, conn_max_age=DB_CONN_MAX_AGE, conn_health_checks=True)}
 else:
     DATABASES = {
         'default': {
@@ -139,6 +142,8 @@ else:
             'PASSWORD': _get('DB_PASSWORD', allow_empty=True),
             'HOST': _get('DB_HOST'),
             'PORT': _get('DB_PORT'),
+            'CONN_MAX_AGE': DB_CONN_MAX_AGE,
+            'CONN_HEALTH_CHECKS': True,
         }
     }
 

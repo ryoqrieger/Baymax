@@ -4,5 +4,8 @@
     "config/wsgi.py": {
       "maxDuration": 60
     }
-  }
+  },
+  "regions": [
+    "sin1"
+  ]
 }
