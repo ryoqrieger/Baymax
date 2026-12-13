@@ -22,10 +22,13 @@ from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
 from django.db import IntegrityError
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
+from django.http import JsonResponse
+from django.views.decorators.http import require_http_methods, require_POST
 
 from core.components import (
     ALL_ROLES,
+    BAYMAX_TABLES,
+    DJANGO_TABLES,
     DEPARTMENT_CHOICES,
     GOOGLE_PROFILE_KEY,
     GOOGLE_PROFILE_TTL_SECONDS,
@@ -197,6 +200,38 @@ def landing(request):
         'register_url': safe_reverse('register'),
         'portal_urls': {role: safe_reverse(name) for role, name in ROLE_LOGIN.items()},
     })
+
+
+@require_http_methods(['GET', 'HEAD'])
+def health(request):
+    """
+    Public status check for uptime monitors. Touches the database (which also keeps Neon
+    and the function warm) and confirms every required table exists. Returns JSON with
+    HTTP 200 when all is well and 503 when not. It never shows error details or any data.
+    """
+    wanted = list(BAYMAX_TABLES + DJANGO_TABLES)
+    try:
+        conn = connect_db()
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT table_name FROM information_schema.tables "
+                    "WHERE table_schema = 'public' AND table_name = ANY(%s)",
+                    (wanted,),
+                )
+                present = {row['table_name'] for row in cur.fetchall()}
+        finally:
+            conn.close()
+    except Exception:
+        response = JsonResponse({'status': 'down', 'database': 'unreachable'}, status=503)
+    else:
+        missing = [name for name in wanted if name not in present]
+        if missing:
+            response = JsonResponse({'status': 'down', 'database': 'ok', 'missing_tables': missing}, status=503)
+        else:
+            response = JsonResponse({'status': 'ok', 'database': 'ok', 'tables': len(wanted)})
+    response['Cache-Control'] = 'no-store'
+    return response
 
 
 @rate_limit(max_attempts=LOGIN_MAX_ATTEMPTS, window=LOGIN_WINDOW_SECONDS)

@@ -332,3 +332,13 @@ ADMIN_APPOINTMENT_TABS = {
     'all': ('All', ('pending', 'accepted', 'completed', 'declined')),
 }
 DEFAULT_ADMIN_APPOINTMENT_TAB = 'active'
+
+
+# Tables that must exist for the site to work: the ten Baymax tables (schema.sql), then the ones
+# Django makes itself (python manage.py setup_db). /health/ checks them.
+BAYMAX_TABLES = (
+    'users', 'students', 'professionals', 'questionnaire_responses', 'appointments',
+    'events', 'event_rsvps', 'semester_schedule', 'semester_stats', 'analytics_alerts',
+)
+DJANGO_TABLES = ('django_session', 'django_site', 'baymax_cache')
+SITE_DISPLAY_NAME = 'Baymax'     # the name setup_db writes into django_site

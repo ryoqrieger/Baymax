@@ -165,6 +165,8 @@ AUTHENTICATION_BACKENDS = [
     'allauth.account.auth_backends.AuthenticationBackend',
 ]
 SITE_ID = 1
+# Only read by `manage.py setup_db` (written into django_site). May be left empty.
+SITE_DOMAIN = _get('SITE_DOMAIN', allow_empty=True)
 LOGIN_URL = '/login/'
 
 ACCOUNT_LOGIN_METHODS = {'email'}
