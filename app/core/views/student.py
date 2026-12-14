@@ -2,6 +2,7 @@
 import logging
 
 from django.contrib import messages
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
@@ -107,17 +108,17 @@ def status(request):
     history = [r for r in rows if r is not current]
 
     content = STATUS_CONTENT.get(current['final_status']) if current else None
-    description, is_ai_description, recommended = None, False, None
+    description, is_ai_description, recommended, ai_pending = None, False, None, False
     if current:
         agent = TriageAgent()
         if current['status_description']:
             description, is_ai_description = current['status_description'], True
         else:
-            # First visit: the TriageAgent asks the AI once and saves the answer.
-            # If the AI is unavailable, the built-in text is shown and we try again later.
+            # First visit: show the built-in text right away. The page then asks for the AI text
+            # in the background (status_description view), so the page never waits for the AI.
             answers = {column: current[column] for column in QUESTION_COLS}
-            result = agent.describe(user_id, semester, current['final_status'], answers)
-            description, is_ai_description = result.text, result.from_ai
+            description = agent.fallback_description(current['final_status'], answers)
+            ai_pending = not agent.is_cooling_down(user_id, semester)
         if current['final_status'] != STATUS_STABLE:
             recommended = agent.recommend_professional(user_id)
 
@@ -132,12 +133,50 @@ def status(request):
         'content': content,
         'description': description,
         'is_ai_description': is_ai_description,
+        'ai_pending': ai_pending,
+        'description_url': safe_reverse('student_status_description'),
         'recommended': recommended,
         'needs_support_note': needs_support_note,
         'history': history,
         'assessment_url': safe_reverse('chatbot'),
         'help_url': safe_reverse('student_help'),
     })
+
+
+@login_required_role(ROLE_STUDENT)
+@require_POST
+def status_description(request):
+    """
+    Called by static/js/status-description.js after the status page has appeared.
+    Returns the AI description of this semester's result as JSON, asking the AI at most once
+    (a saved text is returned as it is; an AI failure returns from_ai=false and the page keeps
+    its built-in text). Nothing in the reply identifies the student.
+    """
+    user_id = request.session['user_id']
+    answer_columns = ', '.join(QUESTION_COLS)    # constant column names, never user input
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            semester = get_current_semester(cur)
+            cur.execute(
+                f"SELECT final_status, status_description, {answer_columns} "
+                "FROM questionnaire_responses WHERE student_id = %s AND semester = %s",
+                (user_id, semester),
+            )
+            row = cur.fetchone()
+    finally:
+        conn.close()
+
+    if row is None:
+        return JsonResponse({'from_ai': False}, status=404)
+    if row['status_description']:
+        return JsonResponse({'from_ai': True, 'text': row['status_description']})
+
+    answers = {column: row[column] for column in QUESTION_COLS}
+    result = TriageAgent().describe(user_id, semester, row['final_status'], answers)
+    if not result.from_ai:
+        return JsonResponse({'from_ai': False})
+    return JsonResponse({'from_ai': True, 'text': result.text})
 
 
 @login_required_role(ROLE_STUDENT)

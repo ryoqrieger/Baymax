@@ -66,6 +66,15 @@ class TriageAgent:
         self._llm = llm or LLMClient()
         self._strategy = strategy or StatusDescriptionStrategy()
 
+    def fallback_description(self, status: str, answers: dict) -> str:
+        """The built-in text, instantly, with no AI call (shown while the AI text loads)."""
+        return self._strategy.build_fallback(dict(compute_levels(answers), status=status))
+
+    @staticmethod
+    def is_cooling_down(student_id: int, semester: str) -> bool:
+        """True while an earlier AI failure means the AI should not be asked again yet."""
+        return bool(cache.get(_cooldown_key(student_id, semester)))
+
     def describe(self, student_id: int, semester: str, status: str, answers: dict) -> LLMResult:
         """
         The description for a saved result that has none yet.

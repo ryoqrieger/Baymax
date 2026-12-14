@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load static %}
 {% block title %}My status — Baymax{% endblock %}
 {% block page_class %}bg-gradient-soft{% endblock %}
 
@@ -21,12 +22,12 @@
       <p class="body-lg status-summary">Based on your answers to the 26 questions, submitted {{ current.submitted_at|date:"j M Y" }}.</p>
     </div>
 
-    <div class="card card-static bg-lavender-soft">
+    <div class="card card-static bg-lavender-soft"{% if ai_pending %} data-describe-url="{{ description_url }}" data-csrf="{{ csrf_token }}"{% endif %}>
       <div class="insight-head">
         <span aria-hidden="true">✨</span>
-        <span class="label">{% if is_ai_description %}Baymax AI Insight{% else %}What this means{% endif %}</span>
+        <span class="label" data-insight-label>{% if is_ai_description %}Baymax AI Insight{% else %}What this means{% endif %}</span>
       </div>
-      <p class="body-lg insight-text">{{ description }}</p>
+      <p class="body-lg insight-text" data-insight-text{% if ai_pending %} aria-live="polite"{% endif %}>{{ description }}</p>
       <div class="recommendation">
         <span class="body-sm fw-semibold">💡 Next step:</span>
         <span class="body-sm">{{ content.tip }}</span>
@@ -89,3 +90,5 @@
   {% endif %}
 </div>
 {% endblock %}
+
+{% block extra_body %}{% if ai_pending %}<script src="{% static 'js/status-description.js' %}"></script>{% endif %}{% endblock %}

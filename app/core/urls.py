@@ -34,6 +34,7 @@ urlpatterns = [
     path('student/events/', student.events_page, name='student_events'),
     path('student/events/<int:event_id>/rsvp/', student.event_rsvp, name='student_event_rsvp'),
     path('student/status/', student.status, name='student_status'),
+    path('student/status/description/', student.status_description, name='student_status_description'),
     path('student/profile/', student.profile, name='student_profile'),
     path('student/assessment/', student.chatbot, name='chatbot'),
     path('student/assessment/q/<int:number>/', student.chatbot_question, name='chatbot_question'),
