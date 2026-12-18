@@ -5,7 +5,7 @@ from unittest import mock
 from django.test import TestCase, override_settings
 
 from core.agents.llm_client import LLMResult
-from core.components import QUESTION_COLS
+from core.components import QUESTION_COLS, SELF_HARM_COLUMN
 
 SEMESTER = 'Fall 2026'
 
@@ -101,3 +101,25 @@ class StatusAsyncTests(TestCase):
         session.save()
         r = self.endpoint(response_row(), mock.Mock())
         self.assertEqual(r.status_code, 302)
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'], SECURE_SSL_REDIRECT=False)
+class StatusSafetyTextTests(StatusAsyncTests.__bases__[0]):
+    """Support note links to the help page; every result shows the screening notice."""
+
+    def setUp(self):
+        StatusAsyncTests.setUp(self)
+
+    page = StatusAsyncTests.page
+
+    def test_support_note_mentions_999_and_links_to_the_help_page(self):
+        html = self.page(response_row(status='Critical')).content.decode()
+        self.assertIn('call 999', html)
+        self.assertIn('href="/help-now/"', html)
+
+    def test_screening_notice_shows_on_a_stable_result_too(self):
+        row = response_row(status='Stable')
+        row[SELF_HARM_COLUMN] = 0                   # item 9 answered "Not at all"
+        html = self.page(row).content.decode()
+        self.assertIn('not a diagnosis', html)
+        self.assertNotIn('You are not alone', html)

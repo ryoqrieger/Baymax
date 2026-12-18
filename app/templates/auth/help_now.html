@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Need help now? — Baymax{% endblock %}
+{% block page_class %}bg-peach{% endblock %}
+
+{% block content %}
+<div class="container container-md">
+  <div class="page-header">
+    <div>
+      <h1 class="display-lg">🤝 Need help now?</h1>
+      <p class="body-sm">You do not have to handle this alone. Reaching out is a strong thing to do.</p>
+    </div>
+  </div>
+
+  <div class="emergency section" role="note">
+    <div class="status-icon" aria-hidden="true">🚨</div>
+    <div>
+      <div class="display-md">In immediate danger? Call {{ emergency.number }}</div>
+      <p class="body-sm">{{ emergency.about }} {{ emergency.hours }}</p>
+      <a class="btn btn-accent btn-sm mt-sm" href="tel:{{ emergency.tel }}">Call {{ emergency.number }}</a>
+    </div>
+  </div>
+
+  <h2 class="display-md section mb-sm">Talk to someone now</h2>
+  <div class="stack-sm">
+    {% for line in helplines %}
+    <div class="card card-static contact-card">
+      <h3 class="display-md">{{ line.name }}</h3>
+      <p class="body-sm">{{ line.about }}</p>
+      <p class="body-lg fw-semibold help-number">{{ line.number }}</p>
+      <p class="body-sm">{{ line.hours }}</p>
+      <a class="btn btn-ghost btn-outlined btn-sm self-start" href="tel:{{ line.tel }}">Call {{ line.name }}</a>
+    </div>
+    {% endfor %}
+  </div>
+
+  {% if campus_contacts %}
+  <h2 class="display-md section mb-sm">On campus</h2>
+  <div class="stack-sm">
+    {% for contact in campus_contacts %}
+    <div class="card card-static contact-card">
+      <h3 class="display-md">{{ contact.name }}</h3>
+      <p class="body-sm">{{ contact.about }}</p>
+      <p class="body-lg fw-semibold help-number">{{ contact.number }}</p>
+      {% if contact.email %}<p class="body-sm">{{ contact.email }}</p>{% endif %}
+      <p class="body-sm">{{ contact.hours }}</p>
+      <a class="btn btn-ghost btn-outlined btn-sm self-start" href="tel:{{ contact.tel }}">Call {{ contact.name }}</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card card-static accent-top-mint section">
+    <h2 class="display-md">Prefer to talk to someone at your university?</h2>
+    {% if is_student %}
+    <p class="body-sm mb-md">You can request an appointment with a counselor. They will see your request and reply here on Baymax.</p>
+    <a class="btn btn-accent" href="{{ request_help_url }}">Request a professional →</a>
+    {% elif login_url %}
+    <p class="body-sm mb-md">Sign in as a student to request an appointment with a counselor.</p>
+    <a class="btn btn-accent" href="{{ login_url }}">Sign in →</a>
+    {% endif %}
+  </div>
+
+  <p class="body-sm screening-notice">{{ screening_notice }}</p>
+</div>
+{% endblock %}

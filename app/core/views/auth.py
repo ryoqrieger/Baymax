@@ -28,6 +28,10 @@ from django.views.decorators.http import require_http_methods, require_POST
 from core.components import (
     ALL_ROLES,
     BAYMAX_TABLES,
+    CAMPUS_CONTACTS,
+    EMERGENCY_NUMBER,
+    HELPLINES,
+    SCREENING_NOTICE,
     DJANGO_TABLES,
     DEPARTMENT_CHOICES,
     GOOGLE_PROFILE_KEY,
@@ -199,6 +203,24 @@ def landing(request):
     return render(request, 'auth/landing.html', {
         'register_url': safe_reverse('register'),
         'portal_urls': {role: safe_reverse(name) for role, name in ROLE_LOGIN.items()},
+    })
+
+
+@require_http_methods(['GET', 'HEAD'])
+def help_now(request):
+    """
+    "Need help now?": emergency number, helplines and campus contacts. Public on purpose, so
+    someone who cannot sign in can still reach it. It reads nothing from the database.
+    """
+    is_student = request.session.get('role') == ROLE_STUDENT
+    return render(request, 'auth/help_now.html', {
+        'emergency': EMERGENCY_NUMBER,
+        'helplines': HELPLINES,
+        'campus_contacts': CAMPUS_CONTACTS,
+        'screening_notice': SCREENING_NOTICE,
+        'is_student': is_student,
+        'request_help_url': safe_reverse('student_help') if is_student else None,
+        'login_url': None if is_student else safe_reverse('login'),
     })
 
 

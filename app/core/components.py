@@ -65,6 +65,7 @@ ROLE_NAV = {
         ('Events', 'student_events'),
         ('Help', 'student_help'),
         ('Profile', 'student_profile'),
+        ('Need help now?', 'help_now'),
     ],
     ROLE_PROFESSIONAL: [
         ('Dashboard', 'professional_dashboard'),
@@ -342,3 +343,33 @@ BAYMAX_TABLES = (
 )
 DJANGO_TABLES = ('django_session', 'django_site', 'baymax_cache')
 SITE_DISPLAY_NAME = 'Baymax'     # the name setup_db writes into django_site
+
+
+# ── "Need help now?" page (Sprint 9) ──────────────────────────────────────────
+# Contacts shown to students in a crisis. Phone numbers come from public listings and must be
+# re-checked now and then. `tel` is the number as a phone link; `hours` is shown exactly as written.
+EMERGENCY_NUMBER = {
+    'name': 'National Emergency Service',
+    'number': '999',
+    'tel': '999',
+    'about': 'Police, fire service and ambulance. Call this if you or someone else is in immediate danger.',
+    'hours': 'Answered at any hour.',
+}
+
+HELPLINES = (
+    {
+        'name': 'Kaan Pete Roi',
+        'number': '+880 9612-119911',
+        'tel': '+8809612119911',
+        'about': 'Free-to-talk emotional support and suicide prevention, run by trained volunteers.',
+        'hours': 'Reported hours: 3 PM to 3 AM. Please check before relying on the hours.',
+    },
+)
+
+# Your university's own counseling contacts. Empty on purpose: add dicts with the same keys as
+# above (name, number, tel, about, hours; `email` is optional) and they show up on the page.
+CAMPUS_CONTACTS = ()
+
+SCREENING_NOTICE = (
+    'Baymax is a screening and support tool. It is not a diagnosis, and it is not an emergency service.'
+)

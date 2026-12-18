@@ -11,6 +11,7 @@ from core.agents.triage_agent import TriageAgent
 from django.contrib.auth.hashers import is_password_usable
 
 from core.components import (
+    SCREENING_NOTICE,
     QUESTION_COLS,
     QUESTION_COUNT,
     QUESTIONS,
@@ -137,6 +138,7 @@ def status(request):
         'description_url': safe_reverse('student_status_description'),
         'recommended': recommended,
         'needs_support_note': needs_support_note,
+        'screening_notice': SCREENING_NOTICE,
         'history': history,
         'assessment_url': safe_reverse('chatbot'),
         'help_url': safe_reverse('student_help'),

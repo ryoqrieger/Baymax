@@ -12,6 +12,7 @@ urlpatterns = [
     # ── Auth (all roles) ──
     path('', auth.landing, name='landing'),
     path('health/', auth.health, name='health'),
+    path('help-now/', auth.help_now, name='help_now'),
     path('login/', auth.login_view, {'portal_role': ROLE_STUDENT}, name='login'),
     path('professional/login/', auth.login_view, {'portal_role': ROLE_PROFESSIONAL}, name='professional_login'),
     path('authority/login/', auth.login_view, {'portal_role': ROLE_AUTHORITY}, name='authority_login'),

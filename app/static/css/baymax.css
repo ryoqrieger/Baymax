@@ -387,6 +387,9 @@ hr { border: 0; border-top: var(--border-hairline); }
 }
 .nav-link:hover,
 .nav-link.active { color: var(--black); background: var(--bg-warm); }
+.nav-link-urgent { color: var(--coral-dark, var(--black)); border: 2px solid var(--coral); }
+.nav-link-urgent:hover,
+.nav-link-urgent.active { background: var(--coral-light); }
 .nav-badge {
   display: inline-block;
   min-width: 18px;
@@ -485,6 +488,10 @@ hr { border: 0; border-top: var(--border-hairline); }
   color: var(--grey-500);
   border-top: var(--border-hairline);
 }
+
+.footer-link { display: block; margin-top: var(--space-xs); font-weight: 600; color: var(--black); }
+.help-number { color: var(--black); }
+.screening-notice { margin-top: var(--space-lg); color: var(--grey-500); text-align: center; }
 
 /* ── Landing & auth wrappers ── */
 .landing-wrap {

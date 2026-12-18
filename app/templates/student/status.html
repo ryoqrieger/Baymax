@@ -54,12 +54,16 @@
     <div>
       <div class="display-md">You are not alone</div>
       <p class="body-sm">
-        If you are in immediate danger, or thinking about hurting yourself, please contact your local emergency services
-        or someone you trust right now.{% if help_url %} You can also <a class="underline fw-semibold" href="{{ help_url }}">request a professional here</a>.{% endif %}
+        If you are in immediate danger, or thinking about hurting yourself, please call 999 (the national emergency number)
+        or reach out to someone you trust right now.
+        {% if help_now_url %}<a class="underline fw-semibold" href="{{ help_now_url }}">See helplines and emergency numbers</a>.{% endif %}{% if help_url %}
+        You can also <a class="underline fw-semibold" href="{{ help_url }}">request a professional here</a>.{% endif %}
       </p>
     </div>
   </div>
   {% endif %}
+
+  <p class="body-sm screening-notice">{{ screening_notice }}</p>
 
   {% else %}
   <div class="card card-static accent-top-mint mw-sm">

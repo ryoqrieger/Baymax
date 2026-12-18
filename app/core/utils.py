@@ -132,6 +132,7 @@ def nav_context(request):
             'url': url,
             'active': request.path == url or (url != '/' and request.path.startswith(url)),
             'badge': new_requests if url_name == 'professional_appointments' else 0,
+            'urgent': url_name == 'help_now',
         })
 
     home_url = safe_reverse(ROLE_DASHBOARD.get(role, '')) or safe_reverse('landing') or '/'
@@ -144,6 +145,7 @@ def nav_context(request):
         'nav_items': nav_items,
         'home_url': home_url,
         'login_url': safe_reverse('login'),
+        'help_now_url': safe_reverse('help_now'),
         'logout_url': safe_reverse('logout'),
         'password_url': safe_reverse('change_password'),
         'current_year': date.today().year,
