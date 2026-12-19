@@ -16,6 +16,7 @@
       <tr>
         <td>
           <strong>{{ row.student_name }}</strong>
+          {% if row.needs_attention %}<span class="badge badge-critical" title="This student answered the self-harm question (PHQ-9 item 9) above “Not at all”. Open the request to see their answers.">Needs attention</span>{% endif %}
           {% if row.is_new and row.status == 'pending' %}<span class="badge badge-pending">New</span>{% endif %}
           <div class="list-row-sub">{{ row.student_code }}</div>
         </td>

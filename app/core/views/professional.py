@@ -17,6 +17,7 @@ from core.components import (
     PAGE_SIZE,
     QUESTION_COLS,
     ROLE_PROFESSIONAL,
+    SELF_HARM_COLUMN,
     STATUS_CONTENT,
 )
 from core.db import connect_db, get_current_semester
@@ -26,12 +27,15 @@ from core.utils import (
 )
 from core.views.auth import login_required_role
 
-# One appointment row with its student. A student's classification is only
-# visible while the request is pending or accepted (never after decline/release).
+# One appointment row with its student. A student's classification, and whether PHQ-9 item 9
+# (the self-harm question) was answered above "Not at all", are only visible while the request
+# is pending or accepted (never after decline/release), and only to the professional the
+# student asked: every query that uses this select also filters on professional_id.
 _ROW_SELECT = (
     "SELECT a.id, a.status, a.is_new, a.created_at, a.scheduled_at, "
     "       u.full_name AS student_name, s.department, s.student_id AS student_code, "
-    "       CASE WHEN a.status IN ('pending', 'accepted') THEN q.final_status END AS final_status "
+    "       CASE WHEN a.status IN ('pending', 'accepted') THEN q.final_status END AS final_status, "
+    f"       COALESCE(a.status IN ('pending', 'accepted') AND q.{SELF_HARM_COLUMN} > 0, FALSE) AS needs_attention "
     "FROM appointments a "
     "JOIN users u ON u.id = a.student_id "
     "JOIN students s ON s.user_id = a.student_id "
@@ -76,7 +80,7 @@ def dashboard(request):
 
             cur.execute(
                 _ROW_SELECT + "WHERE a.professional_id = %s AND a.status = 'pending' "
-                              "ORDER BY a.is_new DESC, a.created_at DESC LIMIT 5",
+                              "ORDER BY needs_attention DESC, a.is_new DESC, a.created_at DESC LIMIT 5",
                 (semester, pro_id),
             )
             recent = _decorate(cur.fetchall())
@@ -127,7 +131,7 @@ def appointments(request):
             page = min(parse_page(request), total_pages)
 
             order = {
-                'pending': "a.is_new DESC, a.created_at DESC",
+                'pending': "needs_attention DESC, a.is_new DESC, a.created_at DESC",
                 'active': "a.scheduled_at ASC NULLS LAST, a.created_at",
                 'completed': "COALESCE(a.scheduled_at, a.created_at) DESC",
             }[tab]                                           # fixed strings, never user input
