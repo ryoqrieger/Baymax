@@ -1,4 +1,4 @@
-"""Sprint 9 Chunk 2: the "Needs attention" marker in the professional inbox, and who may see it."""
+"""Sprint 9: the "Needs attention" marker in the professional inbox, and who may see it."""
 import re
 from pathlib import Path
 from unittest import mock
@@ -30,12 +30,12 @@ class MarkerSqlTests(SimpleTestCase):
         self.assertIn('AS needs_attention', sql)
 
     def test_every_query_using_the_row_select_is_limited_to_one_professional(self):
-        source = Path(professional.__file__).read_text()
+        source = Path(professional.__file__).read_text(encoding='utf-8')
         for match in re.finditer(r'_ROW_SELECT \+ "([^"]*)"', source):
             self.assertIn('a.professional_id = %s', match.group(1))
 
     def test_pending_lists_put_flagged_students_first(self):
-        source = Path(professional.__file__).read_text()
+        source = Path(professional.__file__).read_text(encoding='utf-8')
         self.assertEqual(source.count('needs_attention DESC, a.is_new DESC, a.created_at DESC'), 2)
 
 
@@ -63,19 +63,19 @@ class MarkerIsProfessionalOnlyTests(SimpleTestCase):
 
     def test_only_professional_templates_use_the_marker(self):
         users = {path.relative_to(TEMPLATES).as_posix()
-                 for path in TEMPLATES.rglob('*.html') if 'needs_attention' in path.read_text()}
+                 for path in TEMPLATES.rglob('*.html') if 'needs_attention' in path.read_text(encoding='utf-8')}
         self.assertEqual(users, {'partials/appointment_table.html'})
 
     def test_the_marker_partial_is_only_included_by_professional_pages(self):
         for path in TEMPLATES.rglob('*.html'):
-            if 'partials/appointment_table.html' in path.read_text():
+            if 'partials/appointment_table.html' in path.read_text(encoding='utf-8'):
                 self.assertEqual(path.relative_to(TEMPLATES).parts[0], 'professional', path)
 
     def test_no_authority_or_admin_view_reads_the_self_harm_column_per_student(self):
         views = Path(professional.__file__).parent
         for name in ('authority.py', 'admin.py'):
             if (views / name).exists():
-                text = (views / name).read_text()
+                text = (views / name).read_text(encoding='utf-8')
                 self.assertNotIn('needs_attention', text, name)
 
 

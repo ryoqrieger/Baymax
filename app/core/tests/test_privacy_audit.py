@@ -34,7 +34,7 @@ def _flatten(node):
 
 def sql_statements(path):
     """Every string passed as the first argument of a .execute(...) call in the file."""
-    tree = ast.parse(Path(path).read_text())
+    tree = ast.parse(Path(path).read_text(encoding='utf-8'))
     found = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) \
@@ -81,14 +81,14 @@ class AuthorityAndAdminSeeOnlyAggregatesTests(SimpleTestCase):
         banned = ('answers', 'groups', 'status_description', 'needs_attention', 'flagged', 'phq9', 'scores')
         for folder in ('authority', 'admin'):
             for path in (TEMPLATES / folder).glob('*.html'):
-                text = path.read_text()
+                text = path.read_text(encoding='utf-8')
                 for word in banned:
                     self.assertNotIn('{{ %s' % word, text, f'{path.name} prints {word}')
                     self.assertNotIn('.%s' % word, text, f'{path.name} reads {word}')
 
     def test_the_item_nine_marker_exists_only_in_the_professional_partial(self):
         for path in TEMPLATES.rglob('*.html'):
-            if 'needs_attention' in path.read_text():
+            if 'needs_attention' in path.read_text(encoding='utf-8'):
                 self.assertEqual(path.name, 'appointment_table.html')
 
 
@@ -103,7 +103,7 @@ class StudentsSeeOnlyTheirOwnDataTests(SimpleTestCase):
         self.assertGreater(checked, 5)          # make sure this audit is really looking at queries
 
     def test_the_description_endpoint_uses_the_signed_in_student_only(self):
-        source = (VIEWS / 'student.py').read_text()
+        source = (VIEWS / 'student.py').read_text(encoding='utf-8')
         start = source.index('def status_description')
         body = source[start:source.index('\n@login_required_role', start)]
         self.assertIn("request.session['user_id']", body)
@@ -151,7 +151,7 @@ class ProfessionalsSeeOnlyOpenRequestsTests(TestCase):
         self.assertFalse(any('questionnaire_responses' in s for s in statements))
 
     def test_the_ownership_check_is_in_the_query(self):
-        source = (VIEWS / 'professional.py').read_text()
+        source = (VIEWS / 'professional.py').read_text(encoding='utf-8')
         self.assertIn('WHERE a.id = %s AND a.professional_id = %s', source)
 
 
