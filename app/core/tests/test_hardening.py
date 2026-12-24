@@ -163,11 +163,12 @@ class SqlRules(SimpleTestCase):
 PUBLIC_VIEWS = {
     'landing', 'login_view', 'logout_view', 'register', 'register_verify', 'register_resend',
     'register_cancel', 'google_start', 'google_complete', 'set_password', 'health', 'help_now',
+    'forgot_password', 'reset_password',
 }
 # Views that may write on GET or on POST without require_POST because they show a form first.
 FORM_VIEWS = {
     'login_view', 'change_password', 'register', 'register_verify', 'google_complete', 'set_password',
-    'chatbot_question', 'profile', 'event_new', 'event_edit', 'user_new', 'semester',
+    'forgot_password', 'reset_password', 'chatbot_question', 'profile', 'event_new', 'event_edit', 'user_new', 'semester',
     'appointment_detail',        # opening a pending request marks it as seen
     'status', 'stats',           # may save a first AI text / create missing alerts
 }

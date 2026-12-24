@@ -30,6 +30,9 @@ from core.components import (
     BAYMAX_TABLES,
     CAMPUS_CONTACTS,
     EMERGENCY_NUMBER,
+    FORGOT_MAX_REQUESTS,
+    FORGOT_MIN_SECONDS,
+    FORGOT_WINDOW_SECONDS,
     HELPLINES,
     SCREENING_NOTICE,
     DJANGO_TABLES,
@@ -41,6 +44,10 @@ from core.components import (
     OTP_MAX_ATTEMPTS,
     OTP_RESEND_SECONDS,
     OTP_TTL_SECONDS,
+    PASSWORD_LINK_SALT,
+    PASSWORD_LINK_TTL_SECONDS,
+    PASSWORD_RESET_SALT,
+    PASSWORD_RESET_TTL_SECONDS,
     ROLE_DASHBOARD,
     ROLE_LOGIN,
     ROLE_LOGIN_TEXT,
@@ -48,8 +55,14 @@ from core.components import (
     VALID_DEPARTMENTS,
 )
 from core.db import connect_db
-from core.email_utils import EmailSendError, send_otp_email
-from core.utils import mask_email, password_link_matches, read_password_link_token, safe_reverse
+from core.email_utils import EmailSendError, send_otp_email, send_password_reset_email
+from core.utils import (
+    make_password_link_token,
+    mask_email,
+    password_link_matches,
+    read_password_link_token,
+    safe_reverse,
+)
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -93,11 +106,11 @@ def login_required_role(*roles):
     return decorator
 
 
-def _rate_limit_key(email: str) -> str:
-    return f'rate_limit:{email.strip().lower()}'
+def _rate_limit_key(email: str, scope: str = 'rate_limit') -> str:
+    return f'{scope}:{email.strip().lower()}'
 
 
-def rate_limit(max_attempts: int = 5, window: int = 900):
+def rate_limit(max_attempts: int = 5, window: int = 900, scope: str = 'rate_limit'):
     """
     Flag a POST as rate-limited once `max_attempts` failures were recorded
     for the submitted email within `window` seconds.
@@ -105,6 +118,9 @@ def rate_limit(max_attempts: int = 5, window: int = 900):
     The decorated view stays in charge of the response: it reads
     `request.rate_limited` and calls record_failed_attempt() /
     clear_failed_attempts() as the outcome becomes known.
+
+    `scope` keeps separate counters apart (sign-in failures vs. forgot-password
+    requests for the same email).
     """
     def decorator(view_func):
         @functools.wraps(view_func)
@@ -113,7 +129,7 @@ def rate_limit(max_attempts: int = 5, window: int = 900):
             request.rate_limit_key = None
             request.rate_limit_window = window
             if request.method == 'POST':
-                request.rate_limit_key = _rate_limit_key(request.POST.get('email', ''))
+                request.rate_limit_key = _rate_limit_key(request.POST.get('email', ''), scope)
                 request.rate_limited = cache.get(request.rate_limit_key, 0) >= max_attempts
             return view_func(request, *args, **kwargs)
         return wrapper
@@ -763,16 +779,22 @@ def _complete_google_registration(request, profile, form):
 #  SET PASSWORD FROM AN EMAILED LINK (accounts created by Admin IT)
 # ════════════════════════════════════════════════════════════════════
 
-def set_password(request, token):
-    """Public page: the person chooses their own password from the link they were emailed."""
-    parsed = read_password_link_token(token)
+def _password_link_page(request, token, mode):
+    """
+    Shared by the two public "choose a password" pages. mode is 'set' (an account made by
+    Admin IT, link lasts days) or 'reset' (forgot password, link lasts an hour). The two kinds
+    of link use different salts, so one can never be used on the other page.
+    """
+    salt, ttl = ((PASSWORD_LINK_SALT, PASSWORD_LINK_TTL_SECONDS) if mode == 'set'
+                 else (PASSWORD_RESET_SALT, PASSWORD_RESET_TTL_SECONDS))
+    parsed = read_password_link_token(token, salt, ttl)
     user = None
     if parsed:
         user_id, fingerprint = parsed
         conn = connect_db()
         try:
             with conn.cursor() as cur:
-                cur.execute("SELECT id, role, full_name, password, is_active FROM users WHERE id = %s", (user_id,))
+                cur.execute("SELECT id, role, full_name, email, password, is_active FROM users WHERE id = %s", (user_id,))
                 row = cur.fetchone()
         finally:
             conn.close()
@@ -780,7 +802,7 @@ def set_password(request, token):
             user = row
 
     if user is None:
-        return render(request, 'auth/set_password.html', {'valid': False}, status=410)
+        return render(request, 'auth/set_password.html', {'valid': False, 'mode': mode}, status=410)
 
     if request.method == 'POST':
         new = request.POST.get('new_password', '')
@@ -813,8 +835,72 @@ def set_password(request, token):
             finally:
                 conn.close()
             if done:
-                messages.success(request, 'Your password is set. You can sign in now.')
+                if mode == 'reset':
+                    # A person locked out by failed sign-ins can sign in right after resetting.
+                    cache.delete(_rate_limit_key(user['email']))
+                    messages.success(request, 'Your password is reset. You can sign in now.')
+                else:
+                    messages.success(request, 'Your password is set. You can sign in now.')
                 return redirect(ROLE_LOGIN[user['role']])
-            return render(request, 'auth/set_password.html', {'valid': False}, status=410)
+            return render(request, 'auth/set_password.html', {'valid': False, 'mode': mode}, status=410)
 
-    return render(request, 'auth/set_password.html', {'valid': True, 'full_name': user['full_name']})
+    return render(request, 'auth/set_password.html', {'valid': True, 'mode': mode, 'full_name': user['full_name']})
+
+
+def set_password(request, token):
+    """Public page: the person chooses their own password from the link they were emailed."""
+    return _password_link_page(request, token, 'set')
+
+
+def reset_password(request, token):
+    """Public page: choose a new password from a forgot-password link (1 hour, single use)."""
+    return _password_link_page(request, token, 'reset')
+
+
+# ════════════════════════════════════════════════════════════════════
+#  FORGOT PASSWORD (Sprint 10)
+# ════════════════════════════════════════════════════════════════════
+
+@rate_limit(max_attempts=FORGOT_MAX_REQUESTS, window=FORGOT_WINDOW_SECONDS, scope='forgot')
+def forgot_password(request):
+    """
+    Public page: enter an email, get a reset link if the account exists.
+
+    The answer is the same for every email (unknown, deactivated, rate-limited,
+    mail failure, success) so the page can never be used to find out who has an
+    account. Every POST counts toward the per-email limit, known or not, and
+    every answer takes at least FORGOT_MIN_SECONDS so the sending time does not
+    give the answer away either.
+    """
+    context = {'sent': False, 'email': '', 'ttl_minutes': PASSWORD_RESET_TTL_SECONDS // 60}
+
+    if request.method == 'POST':
+        started = time.monotonic()
+        email = request.POST.get('email', '').strip()
+        context['email'] = email
+
+        try:
+            validate_email(email)
+        except ValidationError:
+            messages.error(request, 'Please enter a valid email address.')
+            return render(request, 'auth/forgot_password.html', context)
+
+        record_failed_attempt(request)   # counts every request, not only failures
+        if not request.rate_limited:
+            user = _fetch_user_by_email(email)
+            if user and user['is_active']:
+                token = make_password_link_token(user['id'], user['password'], PASSWORD_RESET_SALT)
+                link = request.build_absolute_uri(safe_reverse('reset_password', token=token))
+                try:
+                    send_password_reset_email(
+                        user['email'], user['full_name'], link, PASSWORD_RESET_TTL_SECONDS // 60,
+                    )
+                except EmailSendError:
+                    pass   # already logged; the person must not learn whether it worked
+
+        remaining = FORGOT_MIN_SECONDS - (time.monotonic() - started)
+        if remaining > 0:
+            time.sleep(remaining)
+        context['sent'] = True
+
+    return render(request, 'auth/forgot_password.html', context)

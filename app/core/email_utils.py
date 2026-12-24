@@ -53,3 +53,13 @@ def send_password_set_email(to_email: str, full_name: str, role_label: str, link
         'ttl_days': ttl_days,
     })
     _send(to_email, 'Set your Baymax password', body)
+
+
+def send_password_reset_email(to_email: str, full_name: str, link: str, ttl_minutes: int) -> None:
+    """Send the "forgot password" link. It never says anything about the account beyond the name."""
+    body = render_to_string('emails/reset_password.txt', {
+        'full_name': full_name,
+        'link': link,
+        'ttl_minutes': ttl_minutes,
+    })
+    _send(to_email, 'Reset your Baymax password', body)

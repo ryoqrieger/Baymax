@@ -320,6 +320,13 @@ ADMIN_ACCOUNT_LOCK_ID = 7001           # serialises deactivations so the last Ad
 # ── Admin IT: new accounts and password-set links (Sprint 6) ─────────
 PASSWORD_LINK_TTL_SECONDS = 3 * 24 * 60 * 60     # a password-set link works for 3 days
 PASSWORD_LINK_SALT = 'baymax.set-password'
+
+# ── Forgot password (Sprint 10) ──────────────────────────────────────
+PASSWORD_RESET_TTL_SECONDS = 60 * 60            # a reset link works for 1 hour
+PASSWORD_RESET_SALT = 'baymax.reset-password'   # a different salt, so the two kinds of link never mix
+FORGOT_MAX_REQUESTS = 3                         # reset emails per address ...
+FORGOT_WINDOW_SECONDS = 60 * 60                 # ... per hour
+FORGOT_MIN_SECONDS = 2.0                        # every answer takes at least this long (hides who has an account)
 ADMIN_CREATABLE_ROLES = ('professional', 'authority', 'admin_it')    # students register themselves
 SPECIALIZATION_MAX = 100
 FULL_NAME_MAX = 120

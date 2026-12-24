@@ -339,15 +339,17 @@ def _password_fingerprint(stored_password: str) -> str:
     return hashlib.sha256((stored_password or '').encode()).hexdigest()[:16]
 
 
-def make_password_link_token(user_id: int, stored_password: str) -> str:
+def make_password_link_token(user_id: int, stored_password: str, salt: str = PASSWORD_LINK_SALT) -> str:
     """A signed token for one user. It stops working once their password changes (single use)."""
-    return signing.dumps({'uid': user_id, 'fp': _password_fingerprint(stored_password)}, salt=PASSWORD_LINK_SALT)
+    return signing.dumps({'uid': user_id, 'fp': _password_fingerprint(stored_password)}, salt=salt)
 
 
-def read_password_link_token(token: str):
+def read_password_link_token(token: str, salt: str = PASSWORD_LINK_SALT, max_age: int = None):
     """(user_id, fingerprint) from a valid, unexpired token; None for anything else."""
+    if max_age is None:
+        max_age = PASSWORD_LINK_TTL_SECONDS      # read at call time, not frozen at import
     try:
-        data = signing.loads(token, salt=PASSWORD_LINK_SALT, max_age=PASSWORD_LINK_TTL_SECONDS)
+        data = signing.loads(token, salt=salt, max_age=max_age)
         return int(data['uid']), str(data['fp'])
     except (signing.BadSignature, KeyError, TypeError, ValueError):
         return None

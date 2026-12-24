@@ -26,6 +26,8 @@ urlpatterns = [
     path('auth/google/complete/', auth.google_complete, name='google_complete'),
     path('account/password/', auth.change_password, name='change_password'),
     path('account/set-password/<str:token>/', auth.set_password, name='set_password'),
+    path('account/forgot-password/', auth.forgot_password, name='forgot_password'),
+    path('account/reset-password/<str:token>/', auth.reset_password, name='reset_password'),
 
     # ── Dashboards (placeholders until their sprint) ──
     path('student/dashboard/', student.dashboard, name='student_dashboard'),
