@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core.mail import EmailMessage, get_connection
 from django.template.loader import render_to_string
 
-from core.components import EMAIL_SEND_TIMEOUT_SECONDS
+from core.components import EMAIL_SEND_TIMEOUT_SECONDS, EMERGENCY_NUMBER
 
 logger = logging.getLogger(__name__)
 
@@ -19,16 +19,20 @@ class EmailSendError(Exception):
     """Raised when a message could not be delivered to the mail server."""
 
 
-def _send(to_email: str, subject: str, body: str) -> None:
+def _send(to_email: str, subject: str, body: str, attachments=()) -> None:
+    """attachments: (filename, text content, mimetype) tuples."""
     try:
         connection = get_connection(timeout=EMAIL_SEND_TIMEOUT_SECONDS)
-        EmailMessage(
+        message = EmailMessage(
             subject=subject,
             body=body,
             from_email=settings.DEFAULT_FROM_EMAIL,
             to=[to_email],
             connection=connection,
-        ).send(fail_silently=False)
+        )
+        for filename, content, mimetype in attachments:
+            message.attach(filename, content, mimetype)
+        message.send(fail_silently=False)
     except Exception as exc:  # SMTP, DNS, timeout, authentication ...
         logger.exception('Could not send "%s" email', subject)
         raise EmailSendError(str(exc)) from exc
@@ -63,3 +67,29 @@ def send_password_reset_email(to_email: str, full_name: str, link: str, ttl_minu
         'ttl_minutes': ttl_minutes,
     })
     _send(to_email, 'Reset your Baymax password', body)
+
+
+def send_appointment_accepted_email(to_email: str, student_name: str, professional_name: str,
+                                    when_text: str, ics_text: str, sign_in_url: str) -> None:
+    """Tell a student a professional accepted their request. Who and when only, no health information."""
+    body = render_to_string('emails/appointment_accepted.txt', {
+        'student_name': student_name,
+        'professional_name': professional_name,
+        'when_text': when_text,
+        'sign_in_url': sign_in_url,
+    })
+    _send(to_email, 'Your Baymax appointment is confirmed', body,
+          attachments=[('baymax-appointment.ics', ics_text, 'text/calendar')])
+
+
+def send_appointment_declined_email(to_email: str, student_name: str, professional_name: str,
+                                    help_url: str, help_now_url: str) -> None:
+    """Tell a student a professional could not take their request, and point to support."""
+    body = render_to_string('emails/appointment_declined.txt', {
+        'student_name': student_name,
+        'professional_name': professional_name,
+        'help_url': help_url,
+        'help_now_url': help_now_url,
+        'emergency_number': EMERGENCY_NUMBER['number'],
+    })
+    _send(to_email, 'An update on your Baymax request', body)

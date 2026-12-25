@@ -21,8 +21,10 @@ from core.components import (
     STATUS_CONTENT,
 )
 from core.db import connect_db, get_current_semester
+from core.email_utils import EmailSendError, send_appointment_accepted_email, send_appointment_declined_email
 from core.utils import (
-    answer_groups, get_page_range, list_semesters, parse_page, pick_semester, safe_reverse,
+    answer_groups, format_appointment_time, get_page_range, list_semesters, make_appointment_ics, parse_page,
+    pick_semester, safe_reverse,
     scale_scores, semester_alerts, semester_overview, semester_overview_empty, total_pages_for,
 )
 from core.views.auth import login_required_role
@@ -166,7 +168,8 @@ def _fetch_own_appointment(cur, appointment_id, pro_id):
     """The appointment with its student, or None if it is not this professional's."""
     cur.execute(
         "SELECT a.id, a.status, a.is_new, a.created_at, a.scheduled_at, a.student_id, "
-        "       u.full_name AS student_name, s.department, s.student_id AS student_code "
+        "       u.full_name AS student_name, u.email AS student_email, "
+        "       s.department, s.student_id AS student_code "
         "FROM appointments a "
         "JOIN users u ON u.id = a.student_id "
         "JOIN students s ON s.user_id = a.student_id "
@@ -286,13 +289,43 @@ def appointment_accept(request, appointment_id):
 
     if done:
         messages.success(request, f"Accepted. {appointment['student_name']} is booked for {when:%a %d %b, %I:%M %p}.")
+        _email_student_accepted(request, appointment, when)
     else:
         messages.error(request, f'You already have an appointment within {APPOINTMENT_SLOT_MINUTES} minutes of that time. Please choose another.')
     return _back_to(appointment_id)
 
 
-def _change_status(request, appointment_id, from_status, to_status, success_text):
-    """Move an appointment from one status to the next, only if it is still in `from_status`."""
+def _email_student_accepted(request, appointment, when):
+    """Email the student after the accept is saved. A mail problem never undoes the accept."""
+    try:
+        send_appointment_accepted_email(
+            appointment['student_email'], appointment['student_name'], request.session['user_name'],
+            format_appointment_time(when),
+            make_appointment_ics(appointment['id'], when, request.session['user_name'], APPOINTMENT_SLOT_MINUTES),
+            request.build_absolute_uri(safe_reverse('student_help')),
+        )
+    except EmailSendError:
+        messages.warning(request, f"The appointment is saved, but we could not email {appointment['student_name']}. "
+                                  "Please let them know the time yourself.")
+
+
+def _email_student_declined(request, appointment):
+    """Email the student after the decline is saved. A mail problem never undoes the decline."""
+    try:
+        send_appointment_declined_email(
+            appointment['student_email'], appointment['student_name'], request.session['user_name'],
+            request.build_absolute_uri(safe_reverse('student_help')),
+            request.build_absolute_uri(safe_reverse('help_now')),
+        )
+    except EmailSendError:
+        messages.warning(request, f"The request is declined, but we could not email {appointment['student_name']}.")
+
+
+def _change_status(request, appointment_id, from_status, to_status, success_text, after=None):
+    """
+    Move an appointment from one status to the next, only if it is still in `from_status`.
+    `after(request, appointment)` runs once the change is saved (used to email the student).
+    """
     pro_id = request.session['user_id']
     conn = connect_db()
     try:
@@ -311,6 +344,8 @@ def _change_status(request, appointment_id, from_status, to_status, success_text
         conn.close()
     if done:
         messages.success(request, success_text.format(name=appointment['student_name']))
+        if after:
+            after(request, appointment)
     else:
         messages.error(request, 'This request has already been answered.')
     return _back_to(appointment_id)
@@ -319,7 +354,8 @@ def _change_status(request, appointment_id, from_status, to_status, success_text
 @login_required_role(ROLE_PROFESSIONAL)
 @require_POST
 def appointment_decline(request, appointment_id):
-    return _change_status(request, appointment_id, 'pending', 'declined', 'Request from {name} declined.')
+    return _change_status(request, appointment_id, 'pending', 'declined', 'Request from {name} declined.',
+                          after=_email_student_declined)
 
 
 @login_required_role(ROLE_PROFESSIONAL)

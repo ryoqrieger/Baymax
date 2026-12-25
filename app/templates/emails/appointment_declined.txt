@@ -1,0 +1,16 @@
+{% autoescape off %}Hi {{ student_name }},
+
+{{ professional_name }} is not able to take your request right now. That is about their schedule, not about you.
+
+You can send a new request to another professional from the Help page after you sign in:
+
+    {{ help_url }}
+
+If you need to talk to someone right now, this page lists support lines:
+
+    {{ help_now_url }}
+
+If you are in immediate danger, call {{ emergency_number }}.
+
+— Baymax
+{% endautoescape %}

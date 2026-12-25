@@ -3,8 +3,10 @@ Shared helpers (architecture rule 6: all shared helpers live here).
 Sprint 4 adds get_page_range() for pagination.
 """
 import hashlib
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core import signing
 
 from django.urls import NoReverseMatch, reverse
@@ -357,3 +359,69 @@ def read_password_link_token(token: str, salt: str = PASSWORD_LINK_SALT, max_age
 
 def password_link_matches(fingerprint: str, stored_password: str) -> bool:
     return fingerprint == _password_fingerprint(stored_password)
+
+
+# ── Appointment emails: time wording and the calendar file (Sprint 10) ────────
+
+def format_appointment_time(when: datetime) -> str:
+    """A stored (local, naive) appointment time as people read it, with the time zone named."""
+    return f"{when:%A %d %B %Y, %I:%M %p} ({settings.TIME_ZONE} time)"
+
+
+def _ics_escape(text: str) -> str:
+    """Escape text for an iCalendar value (RFC 5545 section 3.3.11)."""
+    return (text.replace('\\', '\\\\').replace(';', '\\;').replace(',', '\\,')
+            .replace('\r\n', '\\n').replace('\n', '\\n').replace('\r', '\\n'))
+
+
+def _ics_fold(line: str) -> str:
+    """Fold a content line at 75 bytes, continuing with CRLF + a space (RFC 5545 section 3.1)."""
+    raw = line.encode('utf-8')
+    if len(raw) <= 75:
+        return line
+    parts, current, size = [], '', 0
+    for char in line:
+        width = len(char.encode('utf-8'))
+        limit = 75 if not parts else 74          # continuation lines start with a space
+        if size + width > limit:
+            parts.append(current)
+            current, size = '', 0
+        current += char
+        size += width
+    parts.append(current)
+    return '\r\n '.join(parts)
+
+
+def make_appointment_ics(appointment_id: int, starts_local: datetime, professional_name: str,
+                         minutes: int, now: datetime = None) -> str:
+    """
+    A calendar file (.ics) for one accepted appointment.
+
+    Appointment times are stored as local Asia/Dhaka-style naive timestamps. The file
+    uses fixed UTC times, so every calendar app shows the right local time with no
+    time-zone definitions to get wrong. The UID is stable per appointment. Nothing
+    about the student's results or status goes in here, only who and when.
+    """
+    start_utc = starts_local.replace(tzinfo=ZoneInfo(settings.TIME_ZONE)).astimezone(timezone.utc)
+    end_utc = start_utc + timedelta(minutes=minutes)
+    stamp = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    domain = settings.SITE_DOMAIN or 'baymax.local'
+    fmt = '%Y%m%dT%H%M%SZ'
+    lines = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//Baymax//Appointments//EN',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        f'UID:baymax-appointment-{appointment_id}@{domain}',
+        f'DTSTAMP:{stamp.strftime(fmt)}',
+        f'DTSTART:{start_utc.strftime(fmt)}',
+        f'DTEND:{end_utc.strftime(fmt)}',
+        f'SUMMARY:{_ics_escape("Baymax appointment with " + professional_name)}',
+        f'DESCRIPTION:{_ics_escape("Your Baymax appointment with " + professional_name + ".")}',
+        'STATUS:CONFIRMED',
+        'END:VEVENT',
+        'END:VCALENDAR',
+    ]
+    return '\r\n'.join(_ics_fold(line) for line in lines) + '\r\n'

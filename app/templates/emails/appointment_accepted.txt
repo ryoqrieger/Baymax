@@ -1,0 +1,14 @@
+{% autoescape off %}Hi {{ student_name }},
+
+{{ professional_name }} accepted your request. Your appointment is:
+
+    {{ when_text }}
+
+A calendar file is attached, so you can add it to your phone or computer calendar.
+
+You can see it on the Help page after you sign in:
+
+    {{ sign_in_url }}
+
+— Baymax
+{% endautoescape %}
