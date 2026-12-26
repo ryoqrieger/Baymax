@@ -163,7 +163,7 @@ class SqlRules(SimpleTestCase):
 PUBLIC_VIEWS = {
     'landing', 'login_view', 'logout_view', 'register', 'register_verify', 'register_resend',
     'register_cancel', 'google_start', 'google_complete', 'set_password', 'health', 'help_now',
-    'forgot_password', 'reset_password',
+    'forgot_password', 'reset_password', 'reminders',
 }
 # Views that may write on GET or on POST without require_POST because they show a form first.
 FORM_VIEWS = {

@@ -5,6 +5,9 @@
       "maxDuration": 60
     }
   },
+  "crons": [
+    { "path": "/cron/reminders/", "schedule": "0 0 * * *" }
+  ],
   "regions": [
     "sin1"
   ]

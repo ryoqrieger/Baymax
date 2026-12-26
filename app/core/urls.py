@@ -6,7 +6,7 @@ Sprint 5 authority, Sprint 6 admin.
 from django.urls import path
 
 from core.components import ROLE_ADMIN, ROLE_AUTHORITY, ROLE_PROFESSIONAL, ROLE_STUDENT
-from core.views import admin, auth, authority, professional, student
+from core.views import admin, auth, authority, professional, student, cron
 
 urlpatterns = [
     # ── Auth (all roles) ──
@@ -26,6 +26,7 @@ urlpatterns = [
     path('auth/google/complete/', auth.google_complete, name='google_complete'),
     path('account/password/', auth.change_password, name='change_password'),
     path('account/set-password/<str:token>/', auth.set_password, name='set_password'),
+    path('cron/reminders/', cron.reminders, name='cron_reminders'),
     path('account/forgot-password/', auth.forgot_password, name='forgot_password'),
     path('account/reset-password/<str:token>/', auth.reset_password, name='reset_password'),
 

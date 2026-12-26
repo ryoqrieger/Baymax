@@ -102,6 +102,7 @@ CREATE TABLE appointments (
                         CHECK (status IN ('pending','accepted','declined','completed')),
     scheduled_at    TIMESTAMP,
     is_new          BOOLEAN NOT NULL DEFAULT TRUE,   -- TRUE until the professional opens it
+    reminder_sent_at TIMESTAMP,                      -- set once the reminder email has gone out
     created_at      TIMESTAMP DEFAULT NOW()
 );
 

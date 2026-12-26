@@ -284,13 +284,19 @@ APPOINTMENT_STATUS_BADGES = {
     'declined': ('Declined', 'badge-muted'),
 }
 
-# ── Appointment actions (Sprint 4 Chunk 2) ────────────────────────────────────
+# ── Appointment actions (Sprint 4) ────────────────────────────────────
 APPOINTMENT_SLOT_MINUTES = 60          # two accepted appointments may not be closer than this
 APPOINTMENT_MAX_DAYS_AHEAD = 365       # a time further away than this is treated as a typo
+# ── Daily appointment reminders (Sprint 10) ──────────────────────────
+REMINDER_WINDOW_HOURS = 36          # remind for accepted appointments starting within this many hours
+REMINDER_BATCH_LIMIT = 100          # most reminders looked at in one run
+REMINDER_TIME_BUDGET_SECONDS = 40   # the web job stops starting new emails after this (function limit is 60)
+CRON_SECRET_MIN_LENGTH = 16
+
 DATETIME_INPUT_FORMAT = '%Y-%m-%dT%H:%M'   # what <input type="datetime-local"> submits
 SCALE_MAX_SCORES = {'PSS-10': 40, 'GAD-7': 21, 'PHQ-9': 27}
 
-# ── Professional stats page (Sprint 4 Chunk 3) ───────────────────────────────
+# ── Professional stats page (Sprint 4) ───────────────────────────────
 STATS_TOP_SYMPTOMS = 5                 # how many symptom areas the stats page lists
 ALERT_TYPE_LABELS = {                  # stored alert type -> (icon, heading)
     'critical_surge': ('📈', 'Critical surge'),

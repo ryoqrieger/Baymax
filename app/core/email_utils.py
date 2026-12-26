@@ -93,3 +93,15 @@ def send_appointment_declined_email(to_email: str, student_name: str, profession
         'emergency_number': EMERGENCY_NUMBER['number'],
     })
     _send(to_email, 'An update on your Baymax request', body)
+
+
+def send_appointment_reminder_email(to_email: str, student_name: str, professional_name: str,
+                                    when_text: str, help_url: str) -> None:
+    """Remind a student of an accepted appointment. Who and when only, no health information."""
+    body = render_to_string('emails/appointment_reminder.txt', {
+        'student_name': student_name,
+        'professional_name': professional_name,
+        'when_text': when_text,
+        'help_url': help_url,
+    })
+    _send(to_email, 'Reminder: your Baymax appointment', body)

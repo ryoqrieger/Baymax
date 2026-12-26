@@ -37,6 +37,11 @@ def _get(name: str, allow_empty: bool = False) -> str:
     return value.strip()
 
 
+def _get_optional(name: str) -> str:
+    """A variable the app can run without. Never recorded as missing; empty when absent."""
+    return (os.environ.get(name) or '').strip()
+
+
 def _get_bool(name: str) -> bool:
     value = _get(name)
     if value == '':
@@ -79,6 +84,11 @@ DEBUG = _get_bool('DEBUG')
 SECRET_KEY = _get('SECRET_KEY')
 ALLOWED_HOSTS = _get_list('ALLOWED_HOSTS')
 CSRF_TRUSTED_ORIGINS = _get_list('CSRF_TRUSTED_ORIGINS', allow_empty=True)
+
+# Vercel sets these itself. A scheduled job may arrive on the deployment's own
+# hostname rather than your public one, so both are accepted.
+VERCEL_PRODUCTION_DOMAIN = _get_optional('VERCEL_PROJECT_PRODUCTION_URL')
+ALLOWED_HOSTS += [host for host in (_get_optional('VERCEL_URL'), VERCEL_PRODUCTION_DOMAIN) if host]
 
 # ── Applications ──────────────────────────────────────────────────────────────
 # django.contrib.admin is deliberately NOT installed: /admin/ belongs to the
@@ -166,7 +176,9 @@ AUTHENTICATION_BACKENDS = [
 ]
 SITE_ID = 1
 # Only read by `manage.py setup_db` (written into django_site). May be left empty.
-SITE_DOMAIN = _get('SITE_DOMAIN', allow_empty=True)
+SITE_DOMAIN = _get_optional('SITE_DOMAIN')
+# The password Vercel sends with its scheduled reminder job. Without it, the job is refused.
+CRON_SECRET = _get_optional('CRON_SECRET')
 LOGIN_URL = '/login/'
 
 ACCOUNT_LOGIN_METHODS = {'email'}

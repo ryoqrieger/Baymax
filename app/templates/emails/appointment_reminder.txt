@@ -1,0 +1,12 @@
+{% autoescape off %}Hi {{ student_name }},
+
+This is a reminder of your appointment with {{ professional_name }}:
+
+    {{ when_text }}
+
+You can see it on the Help page after you sign in:
+
+    {{ help_url }}
+
+— Baymax
+{% endautoescape %}
