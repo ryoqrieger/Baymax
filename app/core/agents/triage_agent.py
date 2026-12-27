@@ -124,6 +124,7 @@ class TriageAgent:
         """
         The active professional with the fewest open (pending or accepted) requests,
         ties broken by name, skipping anyone this student already has an open request with.
+        Nobody is recommended while the student is in a session (one professional at a time).
         Returns {'id', 'full_name', 'specialization', 'open_count'} or None.
         """
         conn = connect_db()
@@ -139,9 +140,13 @@ class TriageAgent:
                     "  AND NOT EXISTS (SELECT 1 FROM appointments mine "
                     "                  WHERE mine.professional_id = u.id AND mine.student_id = %s "
                     "                    AND mine.status IN ('pending', 'accepted')) "
+                    "  AND NOT EXISTS (SELECT 1 FROM appointments held "      # already in a session: nobody
+                    "                  JOIN users holder ON holder.id = held.professional_id "
+                    "                  WHERE held.student_id = %s AND held.status = 'accepted' "
+                    "                    AND holder.is_active = TRUE) "
                     "GROUP BY u.id, u.full_name, p.specialization "
                     "ORDER BY open_count, u.full_name LIMIT 1",
-                    (student_id,),
+                    (student_id, student_id),
                 )
                 return cur.fetchone()
         finally:

@@ -23,7 +23,10 @@ from core.components import (
     STATUS_STABLE,
 )
 from core.db import connect_db, get_current_semester
-from core.utils import safe_reverse
+from core.email_utils import EmailSendError, send_session_ended_email
+from core.reminders import local_now
+from core.session_rule import current_session, lock_student
+from core.utils import format_appointment_time, safe_reverse
 from core.views.auth import login_required_role
 
 logger = logging.getLogger(__name__)
@@ -428,12 +431,21 @@ def help_page(request):
                 (user_id,),
             )
             latest = {row['professional_id']: row for row in cur.fetchall()}
+
+            cur.execute(
+                "SELECT a.id, a.scheduled_at, u.full_name AS professional_name "
+                "FROM appointments a JOIN users u ON u.id = a.professional_id "
+                "WHERE a.student_id = %s AND a.status = 'accepted' AND u.is_active = TRUE "
+                "ORDER BY a.scheduled_at, a.id",
+                (user_id,),
+            )
+            sessions = cur.fetchall()
     finally:
         conn.close()
 
     # Challenged / Critical students get one professional highlighted as "Recommended".
     recommended = None
-    if result and result['final_status'] != STATUS_STABLE:
+    if not sessions and result and result['final_status'] != STATUS_STABLE:
         recommended = TriageAgent.recommend_professional(user_id)
     recommended_id = recommended['id'] if recommended else None
 
@@ -442,9 +454,9 @@ def help_page(request):
         last = latest.get(pro['id'])
         pro['last_status'] = last['status'] if last else None
         pro['scheduled_at'] = last['scheduled_at'] if last else None
-        pro['can_request'] = pro['last_status'] not in ('pending', 'accepted')
+        pro['can_request'] = not sessions and pro['last_status'] not in ('pending', 'accepted')
 
-    return render(request, 'student/help.html', {'professionals': professionals})
+    return render(request, 'student/help.html', {'professionals': professionals, 'sessions': sessions})
 
 
 @login_required_role(ROLE_STUDENT)
@@ -462,6 +474,14 @@ def help_request(request, professional_id):
             pro = cur.fetchone()
             if pro is None:
                 messages.error(request, 'That professional is not available.')
+                return redirect('student_help')
+
+            # One professional at a time: no new requests while a session is open.
+            lock_student(cur, user_id)
+            session = current_session(cur, user_id)
+            if session:
+                messages.info(request, f"You are already in a session with {session['professional_name']}. "
+                                       "You can send a new request after that session ends.")
                 return redirect('student_help')
 
             # One open (pending or accepted) request per professional, checked inside the INSERT itself.
@@ -482,6 +502,51 @@ def help_request(request, professional_id):
         messages.success(request, f"Your request was sent to {pro['full_name']}. You will see the reply on your dashboard.")
     else:
         messages.info(request, f"You already have an open request with {pro['full_name']}.")
+    return redirect('student_help')
+
+
+@login_required_role(ROLE_STUDENT)
+@require_POST
+def help_end_session(request, appointment_id):
+    """The student ends their own session, so nobody is ever stuck with one professional."""
+    user_id = request.session['user_id']
+    now = local_now()
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            lock_student(cur, user_id)
+            cur.execute(
+                "UPDATE appointments SET status = CASE WHEN scheduled_at > %s THEN 'cancelled' ELSE 'completed' END "
+                "WHERE id = %s AND student_id = %s AND status = 'accepted' "
+                "RETURNING professional_id, scheduled_at",
+                (now, appointment_id, user_id),
+            )
+            ended = cur.fetchone()
+            pro = None
+            if ended:
+                cur.execute("SELECT full_name, email, is_active FROM users WHERE id = %s", (ended['professional_id'],))
+                pro = cur.fetchone()
+        conn.commit()
+    finally:
+        conn.close()
+
+    if not ended:
+        messages.info(request, 'That session has already ended.')
+        return redirect('student_help')
+
+    messages.success(request, f"Your sessions with {pro['full_name']} have ended. "
+                              "You can now request another professional.")
+    if pro['is_active']:
+        upcoming = ended['scheduled_at'] if ended['scheduled_at'] and ended['scheduled_at'] > now else None
+        try:
+            send_session_ended_email(
+                pro['email'], pro['full_name'], request.session['user_name'],
+                format_appointment_time(upcoming) if upcoming else '',
+            )
+        except EmailSendError:
+            if upcoming:
+                messages.warning(request, f"We could not email {pro['full_name']}. Please tell them you "
+                                          "will not attend.")
     return redirect('student_help')
 
 

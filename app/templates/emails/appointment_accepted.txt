@@ -10,5 +10,7 @@ You can see it on the Help page after you sign in:
 
     {{ sign_in_url }}
 
-— Baymax
+{% if withdrawn %}While you are in this session you cannot request other professionals, so your other waiting requests were withdrawn.
+
+{% endif %}— Baymax
 {% endautoescape %}

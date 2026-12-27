@@ -133,7 +133,7 @@ class TestRecommendProfessional(SimpleTestCase):
             result = TriageAgent.recommend_professional(55)
         self.assertEqual(result, row)
         sql, params = cursor.execute.call_args.args
-        self.assertEqual(params, (55,))
+        self.assertEqual(params, (55, 55))
         self.assertIn('ORDER BY open_count, u.full_name LIMIT 1', sql)
         self.assertNotIn('55', sql)
         conn.close.assert_called_once()

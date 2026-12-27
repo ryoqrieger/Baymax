@@ -367,7 +367,7 @@ def appointments(request):
             cur.execute(
                 "SELECT COUNT(*) FILTER (WHERE status IN ('pending', 'accepted')) AS active, "
                 "       COUNT(*) FILTER (WHERE status = 'completed') AS completed, "
-                "       COUNT(*) FILTER (WHERE status = 'declined')  AS declined, "
+                "       COUNT(*) FILTER (WHERE status IN ('declined', 'cancelled')) AS declined, "
                 "       COUNT(*) AS all_rows FROM appointments"
             )
             counts = cur.fetchone()

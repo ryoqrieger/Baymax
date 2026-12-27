@@ -21,7 +21,8 @@
       <p class="body-sm mt-sm">Requested {{ appointment.created_at|date:"D j M Y, g:i A" }}.</p>
       {% if appointment.scheduled_at %}<p class="body-lg mt-sm">📅 {{ appointment.scheduled_at|date:"D j M Y, g:i A" }}</p>{% endif %}
       {% if appointment.status == 'declined' %}<p class="body-sm mt-sm">You declined this request. The student’s answers are no longer shown.</p>{% endif %}
-      {% if appointment.status == 'completed' %}<p class="body-sm mt-sm">You released this student. Their answers are no longer shown.</p>{% endif %}
+      {% if appointment.status == 'completed' %}<p class="body-sm mt-sm">This session has ended. The student’s answers are no longer shown.</p>{% endif %}
+      {% if appointment.status == 'cancelled' %}<p class="body-sm mt-sm">This request was withdrawn. The student’s answers are no longer shown.</p>{% endif %}
     </div>
 
     {% if appointment.status == 'pending' %}

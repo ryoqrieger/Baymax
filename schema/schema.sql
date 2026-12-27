@@ -12,6 +12,7 @@
 
 DROP TABLE IF EXISTS analytics_alerts        CASCADE;
 DROP TABLE IF EXISTS event_rsvps             CASCADE;
+DROP TABLE IF EXISTS availability_slots      CASCADE;
 DROP TABLE IF EXISTS events                  CASCADE;
 DROP TABLE IF EXISTS appointments            CASCADE;
 DROP TABLE IF EXISTS questionnaire_responses CASCADE;
@@ -99,11 +100,21 @@ CREATE TABLE appointments (
     student_id      INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     professional_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     status          VARCHAR(20) DEFAULT 'pending'
-                        CHECK (status IN ('pending','accepted','declined','completed')),
+                        CHECK (status IN ('pending','accepted','declined','completed','cancelled')),
     scheduled_at    TIMESTAMP,
     is_new          BOOLEAN NOT NULL DEFAULT TRUE,   -- TRUE until the professional opens it
     reminder_sent_at TIMESTAMP,                      -- set once the reminder email has gone out
     created_at      TIMESTAMP DEFAULT NOW()
+);
+
+-- ── Free times published by professionals ───────────────
+CREATE TABLE availability_slots (
+    id              SERIAL PRIMARY KEY,
+    professional_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    starts_at       TIMESTAMP NOT NULL,
+    appointment_id  INT REFERENCES appointments(id) ON DELETE SET NULL,  -- set when a student books it
+    created_at      TIMESTAMP DEFAULT NOW(),
+    UNIQUE (professional_id, starts_at)
 );
 
 -- ── Events and RSVPs ────────────────────────────────────────────────

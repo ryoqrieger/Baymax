@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Availability — Baymax{% endblock %}
+
+{% block content %}
+<div class="container">
+  <div class="page-header">
+    <div>
+      <h1 class="display-lg">🕒 Availability</h1>
+      <p class="body-sm">Publish the times you are free. Each one is {{ slot_minutes }} minutes.</p>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="card card-static mw-sm">
+      <h2 class="display-md mb-md">Add a free time</h2>
+      <form method="post" action="{% url 'professional_availability' %}">
+        {% csrf_token %}
+        <label class="form-label" for="starts_at">Starts at</label>
+        <input class="input" type="datetime-local" id="starts_at" name="starts_at" required>
+        <label class="form-label mt-sm" for="weeks">Repeat weekly for this many weeks</label>
+        <input class="input" type="number" id="weeks" name="weeks" value="1" min="1" max="{{ max_weeks }}">
+        <p class="form-hint">1 adds only this time. Times are in Bangladesh time.</p>
+        <button class="btn btn-accent btn-sm mt-sm" type="submit">Add</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="section">
+    <h2 class="display-md section-title">Open times</h2>
+    {% for slot in slots %}
+    <div class="card card-static mw-sm mb-md">
+      <p class="body-lg">{{ slot.starts_at|date:"D j M Y, g:i A" }}</p>
+      <form class="mt-sm" method="post" action="{% url 'professional_availability_delete' slot_id=slot.id %}">
+        {% csrf_token %}
+        <button class="btn btn-sm btn-ghost btn-outlined" type="submit">Remove</button>
+      </form>
+    </div>
+    {% empty %}
+    <p class="body-sm">You have no open times yet.</p>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

@@ -92,7 +92,9 @@ class IcsTests(SimpleTestCase):
 class FakeAppointmentDb:
     """Answers the handful of queries the accept/decline/release views run."""
 
-    def __init__(self, status='pending', accept_clash=False, owner_id=5):
+    def __init__(self, status='pending', accept_clash=False, owner_id=5, in_session=False, withdrawn=0):
+        self.in_session = in_session
+        self.withdrawn = withdrawn
         self.status = status
         self.accept_clash = accept_clash
         self.owner_id = owner_id
@@ -127,6 +129,12 @@ class FakeAppointmentDb:
                         'student_email': 'anika@student.example.edu', 'department': 'CSE', 'student_code': 'S-1'}
                 elif 'pg_advisory_xact_lock' in sql:
                     self.result = None
+                elif "a.status = 'accepted' AND u.is_active" in sql:
+                    self.result = {'id': 3, 'professional_name': 'Dr Other'} if owner.in_session else None
+                elif sql.startswith("UPDATE appointments SET status = 'cancelled'"):
+                    self.result = [{'id': 20 + i} for i in range(owner.withdrawn)]
+                elif sql.startswith('DELETE FROM availability_slots'):
+                    self.result = None
                 elif sql.startswith('UPDATE appointments SET status = \'accepted\''):
                     ok = owner.status == 'pending' and not owner.accept_clash
                     self.result = {'id': params[1]} if ok else None
@@ -138,6 +146,9 @@ class FakeAppointmentDb:
                     raise AssertionError(f'unexpected SQL: {sql}')
 
             def fetchone(self):
+                return self.result
+
+            def fetchall(self):
                 return self.result
 
         conn.cursor.side_effect = Cursor

@@ -70,6 +70,7 @@ ROLE_NAV = {
     ROLE_PROFESSIONAL: [
         ('Dashboard', 'professional_dashboard'),
         ('Appointments', 'professional_appointments'),
+        ('Availability', 'professional_availability'),
         ('Stats', 'professional_stats'),
     ],
     ROLE_AUTHORITY: [
@@ -272,7 +273,7 @@ PAGE_WINDOW = 2                   # page numbers shown each side of the current 
 APPOINTMENT_TABS = {
     'pending': ('Pending', ('pending',)),
     'active': ('Active', ('accepted',)),
-    'completed': ('Completed', ('completed', 'declined')),
+    'completed': ('Completed', ('completed', 'declined', 'cancelled')),
 }
 DEFAULT_APPOINTMENT_TAB = 'pending'
 
@@ -282,6 +283,7 @@ APPOINTMENT_STATUS_BADGES = {
     'accepted': ('Accepted', 'badge-active'),
     'completed': ('Completed', 'badge-lavender'),
     'declined': ('Declined', 'badge-muted'),
+    'cancelled': ('Withdrawn', 'badge-muted'),
 }
 
 # ── Appointment actions (Sprint 4) ────────────────────────────────────
@@ -292,6 +294,10 @@ REMINDER_WINDOW_HOURS = 36          # remind for accepted appointments starting 
 REMINDER_BATCH_LIMIT = 100          # most reminders looked at in one run
 REMINDER_TIME_BUDGET_SECONDS = 40   # the web job stops starting new emails after this (function limit is 60)
 CRON_SECRET_MIN_LENGTH = 16
+
+# ── Sessions and free times (Sprint 11) ──────────────────────────────────────
+STUDENT_SESSION_LOCK = 1101         # first key of the two-part advisory lock taken per student
+SLOT_MAX_REPEAT_WEEKS = 8           # one form submit can repeat a time for this many weeks
 
 DATETIME_INPUT_FORMAT = '%Y-%m-%dT%H:%M'   # what <input type="datetime-local"> submits
 SCALE_MAX_SCORES = {'PSS-10': 40, 'GAD-7': 21, 'PHQ-9': 27}
@@ -342,8 +348,8 @@ EMAIL_MAX = 254
 ADMIN_APPOINTMENT_TABS = {
     'active': ('Active', ('pending', 'accepted')),
     'completed': ('Completed', ('completed',)),
-    'declined': ('Declined', ('declined',)),
-    'all': ('All', ('pending', 'accepted', 'completed', 'declined')),
+    'declined': ('Declined / Withdrawn', ('declined', 'cancelled')),
+    'all': ('All', ('pending', 'accepted', 'completed', 'declined', 'cancelled')),
 }
 DEFAULT_ADMIN_APPOINTMENT_TAB = 'active'
 
@@ -353,6 +359,7 @@ DEFAULT_ADMIN_APPOINTMENT_TAB = 'active'
 BAYMAX_TABLES = (
     'users', 'students', 'professionals', 'questionnaire_responses', 'appointments',
     'events', 'event_rsvps', 'semester_schedule', 'semester_stats', 'analytics_alerts',
+    'availability_slots',
 )
 DJANGO_TABLES = ('django_session', 'django_site', 'baymax_cache')
 SITE_DISPLAY_NAME = 'Baymax'     # the name setup_db writes into django_site

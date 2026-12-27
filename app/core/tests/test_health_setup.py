@@ -31,7 +31,7 @@ class HealthTests(SimpleTestCase):
         r = self.get(fake_db(self.ALL))
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.json()['status'], 'ok')
-        self.assertEqual(r.json()['tables'], 13)
+        self.assertEqual(r.json()['tables'], 14)
         self.assertEqual(r['Cache-Control'], 'no-store')
 
     def test_503_and_names_missing_tables(self):

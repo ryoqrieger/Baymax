@@ -4,7 +4,7 @@ from datetime import datetime, timedelta
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods, require_POST
 
 from core.components import (
     APPOINTMENT_MAX_DAYS_AHEAD,
@@ -17,11 +17,14 @@ from core.components import (
     PAGE_SIZE,
     QUESTION_COLS,
     ROLE_PROFESSIONAL,
+    SLOT_MAX_REPEAT_WEEKS,
     SELF_HARM_COLUMN,
     STATUS_CONTENT,
 )
 from core.db import connect_db, get_current_semester
 from core.email_utils import EmailSendError, send_appointment_accepted_email, send_appointment_declined_email
+from core.reminders import local_now
+from core.session_rule import current_session, lock_student, withdraw_pending_requests
 from core.utils import (
     answer_groups, format_appointment_time, get_page_range, list_semesters, make_appointment_ics, parse_page,
     pick_semester, safe_reverse,
@@ -122,7 +125,7 @@ def appointments(request):
             cur.execute(
                 "SELECT COUNT(*) FILTER (WHERE status = 'pending')  AS pending, "
                 "       COUNT(*) FILTER (WHERE status = 'accepted') AS active, "
-                "       COUNT(*) FILTER (WHERE status IN ('completed', 'declined')) AS completed "
+                "       COUNT(*) FILTER (WHERE status IN ('completed', 'declined', 'cancelled')) AS completed "
                 "FROM appointments WHERE professional_id = %s",
                 (pro_id,),
             )
@@ -270,6 +273,10 @@ def appointment_accept(request, appointment_id):
 
             # One accept at a time per professional, so two clicks cannot both pass the clash check.
             cur.execute("SELECT pg_advisory_xact_lock(%s)", (pro_id,))
+            lock_student(cur, appointment['student_id'])
+            if current_session(cur, appointment['student_id']):
+                messages.error(request, 'This student is not available for new sessions right now.')
+                return _back_to(appointment_id)
             cur.execute(
                 "UPDATE appointments SET status = 'accepted', scheduled_at = %s, is_new = FALSE "
                 "WHERE id = %s AND professional_id = %s AND status = 'pending' "
@@ -283,19 +290,28 @@ def appointment_accept(request, appointment_id):
                  when, APPOINTMENT_SLOT_MINUTES, when, APPOINTMENT_SLOT_MINUTES),
             )
             done = cur.fetchone()
+            withdrawn = 0
+            if done:
+                withdrawn = withdraw_pending_requests(cur, appointment['student_id'], appointment_id)
+                # Free times that now overlap this appointment are removed.
+                cur.execute(
+                    "DELETE FROM availability_slots WHERE professional_id = %s AND appointment_id IS NULL "
+                    "AND starts_at > %s - make_interval(mins => %s) AND starts_at < %s + make_interval(mins => %s)",
+                    (pro_id, when, APPOINTMENT_SLOT_MINUTES, when, APPOINTMENT_SLOT_MINUTES),
+                )
         conn.commit()
     finally:
         conn.close()
 
     if done:
         messages.success(request, f"Accepted. {appointment['student_name']} is booked for {when:%a %d %b, %I:%M %p}.")
-        _email_student_accepted(request, appointment, when)
+        _email_student_accepted(request, appointment, when, withdrawn)
     else:
         messages.error(request, f'You already have an appointment within {APPOINTMENT_SLOT_MINUTES} minutes of that time. Please choose another.')
     return _back_to(appointment_id)
 
 
-def _email_student_accepted(request, appointment, when):
+def _email_student_accepted(request, appointment, when, withdrawn=0):
     """Email the student after the accept is saved. A mail problem never undoes the accept."""
     try:
         send_appointment_accepted_email(
@@ -303,6 +319,7 @@ def _email_student_accepted(request, appointment, when):
             format_appointment_time(when),
             make_appointment_ics(appointment['id'], when, request.session['user_name'], APPOINTMENT_SLOT_MINUTES),
             request.build_absolute_uri(safe_reverse('student_help')),
+            withdrawn,
         )
     except EmailSendError:
         messages.warning(request, f"The appointment is saved, but we could not email {appointment['student_name']}. "
@@ -389,3 +406,117 @@ def stats(request):
         'at_risk_threshold': DEPARTMENT_AT_RISK_PCT,
         **overview,
     })
+
+
+# ════════════════════════════════════════════════════════════════════
+#  FREE TIMES
+# ════════════════════════════════════════════════════════════════════
+
+def _time_is_taken(cur, pro_id, start):
+    """True when the professional already has a free time or an accepted appointment overlapping `start`."""
+    gap = timedelta(minutes=APPOINTMENT_SLOT_MINUTES)
+    low, high = start - gap, start + gap
+    cur.execute(
+        "SELECT EXISTS (SELECT 1 FROM availability_slots "
+        "               WHERE professional_id = %s AND starts_at > %s AND starts_at < %s) "
+        "    OR EXISTS (SELECT 1 FROM appointments WHERE professional_id = %s AND status = 'accepted' "
+        "               AND scheduled_at > %s AND scheduled_at < %s) AS taken",
+        (pro_id, low, high, pro_id, low, high),
+    )
+    return cur.fetchone()['taken']
+
+
+def _parse_weeks(raw):
+    try:
+        weeks = int(raw or 1)
+    except ValueError:
+        return 1
+    return min(max(weeks, 1), SLOT_MAX_REPEAT_WEEKS)
+
+
+def _add_free_times(request, pro_id):
+    first, problem = _parse_future_time(request.POST.get('starts_at'))
+    if problem:
+        messages.error(request, problem)
+        return
+    weeks = _parse_weeks(request.POST.get('weeks'))
+    last_allowed = local_now() + timedelta(days=APPOINTMENT_MAX_DAYS_AHEAD)
+
+    added, skipped = 0, []
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            # The same lock as accepting, so a time cannot be published and booked over at once.
+            cur.execute("SELECT pg_advisory_xact_lock(%s)", (pro_id,))
+            for week in range(weeks):
+                start = first + timedelta(weeks=week)
+                if start > last_allowed or _time_is_taken(cur, pro_id, start):
+                    skipped.append(format_appointment_time(start))
+                    continue
+                cur.execute(
+                    "INSERT INTO availability_slots (professional_id, starts_at) VALUES (%s, %s)",
+                    (pro_id, start),
+                )
+                added += 1
+        conn.commit()
+    finally:
+        conn.close()
+
+    if added:
+        messages.success(request, f"Added {added} free time{'s' if added != 1 else ''}.")
+    if skipped:
+        messages.warning(request, "Not added, because it overlaps another time or is too far ahead: "
+                                  f"{'; '.join(skipped)}.")
+
+
+@login_required_role(ROLE_PROFESSIONAL)
+@require_http_methods(['GET', 'POST'])
+def availability(request):
+    """Publish free 60-minute times and see the ones still open."""
+    pro_id = request.session['user_id']
+    if request.method == 'POST':
+        _add_free_times(request, pro_id)
+        return redirect('professional_availability')
+
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT id, starts_at FROM availability_slots "
+                "WHERE professional_id = %s AND appointment_id IS NULL AND starts_at > %s "
+                "ORDER BY starts_at",
+                (pro_id, local_now()),
+            )
+            slots = cur.fetchall()
+    finally:
+        conn.close()
+
+    return render(request, 'professional/availability.html', {
+        'slots': slots,
+        'max_weeks': SLOT_MAX_REPEAT_WEEKS,
+        'slot_minutes': APPOINTMENT_SLOT_MINUTES,
+    })
+
+
+@login_required_role(ROLE_PROFESSIONAL)
+@require_POST
+def availability_delete(request, slot_id):
+    pro_id = request.session['user_id']
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "DELETE FROM availability_slots "
+                "WHERE id = %s AND professional_id = %s AND appointment_id IS NULL RETURNING id",
+                (slot_id, pro_id),
+            )
+            deleted = cur.fetchone()
+        conn.commit()
+    finally:
+        conn.close()
+
+    if deleted:
+        messages.success(request, 'Free time removed.')
+    else:
+        messages.info(request, 'That time is no longer in your list.')
+    return redirect('professional_availability')

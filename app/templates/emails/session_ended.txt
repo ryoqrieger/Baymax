@@ -1,0 +1,10 @@
+{% autoescape off %}Hi {{ professional_name }},
+
+{{ student_name }} has ended their sessions with you on Baymax.
+{% if when_text %}
+This appointment will not take place:
+
+    {{ when_text }}
+{% endif %}
+— Baymax
+{% endautoescape %}

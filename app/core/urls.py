@@ -35,6 +35,7 @@ urlpatterns = [
     # ── Student portal ──
     path('student/help/', student.help_page, name='student_help'),
     path('student/help/request/<int:professional_id>/', student.help_request, name='student_help_request'),
+    path('student/help/end/<int:appointment_id>/', student.help_end_session, name='student_help_end'),
     path('student/events/', student.events_page, name='student_events'),
     path('student/events/<int:event_id>/rsvp/', student.event_rsvp, name='student_event_rsvp'),
     path('student/status/', student.status, name='student_status'),
@@ -45,6 +46,8 @@ urlpatterns = [
 
     path('professional/dashboard/', professional.dashboard, name='professional_dashboard'),
     path('professional/appointments/', professional.appointments, name='professional_appointments'),
+    path('professional/availability/', professional.availability, name='professional_availability'),
+    path('professional/availability/<int:slot_id>/delete/', professional.availability_delete, name='professional_availability_delete'),
     path('professional/stats/', professional.stats, name='professional_stats'),
     path('professional/appointments/<int:appointment_id>/', professional.appointment_detail, name='professional_appointment'),
     path('professional/appointments/<int:appointment_id>/accept/', professional.appointment_accept, name='professional_appointment_accept'),

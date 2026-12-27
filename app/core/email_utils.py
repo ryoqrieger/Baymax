@@ -70,13 +70,14 @@ def send_password_reset_email(to_email: str, full_name: str, link: str, ttl_minu
 
 
 def send_appointment_accepted_email(to_email: str, student_name: str, professional_name: str,
-                                    when_text: str, ics_text: str, sign_in_url: str) -> None:
+                                    when_text: str, ics_text: str, sign_in_url: str, withdrawn: int = 0) -> None:
     """Tell a student a professional accepted their request. Who and when only, no health information."""
     body = render_to_string('emails/appointment_accepted.txt', {
         'student_name': student_name,
         'professional_name': professional_name,
         'when_text': when_text,
         'sign_in_url': sign_in_url,
+        'withdrawn': withdrawn,
     })
     _send(to_email, 'Your Baymax appointment is confirmed', body,
           attachments=[('baymax-appointment.ics', ics_text, 'text/calendar')])
@@ -105,3 +106,13 @@ def send_appointment_reminder_email(to_email: str, student_name: str, profession
         'help_url': help_url,
     })
     _send(to_email, 'Reminder: your Baymax appointment', body)
+
+
+def send_session_ended_email(to_email: str, professional_name: str, student_name: str, when_text: str) -> None:
+    """Tell a professional a student ended the sessions. when_text is '' when nothing was upcoming."""
+    body = render_to_string('emails/session_ended.txt', {
+        'professional_name': professional_name,
+        'student_name': student_name,
+        'when_text': when_text,
+    })
+    _send(to_email, 'A student ended their Baymax sessions', body)
