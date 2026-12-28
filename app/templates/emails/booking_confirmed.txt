@@ -1,0 +1,13 @@
+{% autoescape off %}Hi {{ name }},
+
+This appointment with {{ other_name }} is booked:
+
+    {{ when_text }}
+
+The attached file adds it to your calendar. To cancel before it starts, sign in here:
+{{ page_url }}
+{% if withdrawn %}
+While you are in this session you cannot request other professionals, so your other waiting requests were withdrawn.
+{% endif %}
+— Baymax
+{% endautoescape %}

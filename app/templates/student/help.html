@@ -28,12 +28,12 @@
       <div class="display-md">{{ item.professional_name }}</div>
       {% if item.scheduled_at %}<p class="body-lg mt-sm">📅 {{ item.scheduled_at|date:"D j M Y, g:i A" }}</p>{% endif %}
       <details class="faq-item mt-sm">
-        <summary class="faq-q"><span>End sessions with this professional</span><span class="faq-toggle">+</span></summary>
+        <summary class="faq-q"><span>{% if item.upcoming %}Cancel this appointment{% else %}End sessions with this professional{% endif %}</span><span class="faq-toggle">+</span></summary>
         <div class="faq-a">
-          <p>This ends your sessions with {{ item.professional_name }} and cancels any upcoming appointment with them. They will be told by email. You can then request someone else.</p>
+          <p>{% if item.upcoming %}This cancels the appointment and ends your sessions with {{ item.professional_name }}.{% else %}This ends your sessions with {{ item.professional_name }}.{% endif %} They will be told by email. You can then choose someone else, or book them again.</p>
           <form class="mt-sm" method="post" action="{% url 'student_help_end' appointment_id=item.id %}">
             {% csrf_token %}
-            <button class="btn btn-sm btn-ghost btn-outlined" type="submit">Yes, end these sessions</button>
+            <button class="btn btn-sm btn-ghost btn-outlined" type="submit">{% if item.upcoming %}Yes, cancel it{% else %}Yes, end these sessions{% endif %}</button>
           </form>
         </div>
       </details>
@@ -52,14 +52,27 @@
         <div class="display-md">{{ pro.full_name }}</div>
         <p class="body-sm">{{ pro.specialization }}</p>
 
-        {% if pro.last_status == 'pending' %}
+        {% if pro.slots %}
+          {% if pro.last_status == 'pending' %}<span class="badge badge-pending self-start">Request sent · waiting for reply</span>{% endif %}
+          <form method="post" action="{% url 'student_help_book' %}">
+            {% csrf_token %}
+            <label class="form-label" for="slot-{{ pro.id }}">Free times</label>
+            <select class="input" id="slot-{{ pro.id }}" name="slot_id" required>
+              {% for slot in pro.slots %}
+              <option value="{{ slot.id }}">{{ slot.starts_at|date:"D j M Y, g:i A" }}</option>
+              {% endfor %}
+            </select>
+            <button class="btn btn-sm btn-accent btn-block mt-sm" type="submit">Book this time</button>
+          </form>
+          <p class="form-hint">Booked straight away. {{ pro.full_name }} will be able to see your assessment results.</p>
+        {% elif pro.last_status == 'pending' %}
           <span class="badge badge-pending self-start">Request sent · waiting for reply</span>
         {% elif pro.last_status == 'accepted' %}
           <span class="badge badge-active self-start">Accepted{% if pro.scheduled_at %} · {{ pro.scheduled_at|date:"D j M, g:i A" }}{% endif %}</span>
         {% else %}
           {% if pro.last_status == 'declined' %}<p class="body-sm">Your last request was declined. You can try again.</p>{% endif %}
           {% if pro.last_status == 'completed' %}<p class="body-sm">Your last session is complete.</p>{% endif %}
-          {% if pro.last_status == 'cancelled' %}<p class="body-sm">Your last request was withdrawn.</p>{% endif %}
+          {% if pro.last_status == 'cancelled' %}<p class="body-sm">Your last request or booking was cancelled.</p>{% endif %}
           {% if pro.can_request %}
           <form method="post" action="{% url 'student_help_request' professional_id=pro.id %}">
             {% csrf_token %}
@@ -83,6 +96,10 @@
       <details class="faq-item">
         <summary class="faq-q"><span>How does a request work?</span><span class="faq-toggle">+</span></summary>
         <div class="faq-a"><p>Pick a professional and press “Request appointment”. They see your request and either accept it with a time or decline it. You will see the reply on your dashboard. You can ask several professionals while you wait. Once one accepts, the other requests are withdrawn, and you stay with that professional until the session ends.</p></div>
+      </details>
+      <details class="faq-item">
+        <summary class="faq-q"><span>How does booking a time work?</span><span class="faq-toggle">+</span></summary>
+        <div class="faq-a"><p>Some professionals publish free times. Pick one and it is confirmed straight away. Booking closes 2 hours before the start. You can cancel before it starts; to move it, cancel and book another time.</p></div>
       </details>
       <details class="faq-item">
         <summary class="faq-q"><span>Who can see my answers?</span><span class="faq-toggle">+</span></summary>

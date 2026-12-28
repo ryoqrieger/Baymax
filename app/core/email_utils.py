@@ -108,11 +108,41 @@ def send_appointment_reminder_email(to_email: str, student_name: str, profession
     _send(to_email, 'Reminder: your Baymax appointment', body)
 
 
-def send_session_ended_email(to_email: str, professional_name: str, student_name: str, when_text: str) -> None:
+def send_session_ended_email(to_email: str, professional_name: str, student_name: str, when_text: str,
+                             ics_text: str = '') -> None:
     """Tell a professional a student ended the sessions. when_text is '' when nothing was upcoming."""
     body = render_to_string('emails/session_ended.txt', {
         'professional_name': professional_name,
         'student_name': student_name,
         'when_text': when_text,
     })
-    _send(to_email, 'A student ended their Baymax sessions', body)
+    _send(to_email, 'A student ended their Baymax sessions', body,
+          attachments=[('baymax-cancelled.ics', ics_text, 'text/calendar')] if ics_text else ())
+
+
+def send_booking_email(to_email: str, name: str, other_name: str, when_text: str, ics_text: str,
+                       page_url: str, withdrawn: int = 0) -> None:
+    """Confirm a booked time, to the student or the professional. Who and when only."""
+    body = render_to_string('emails/booking_confirmed.txt', {
+        'name': name,
+        'other_name': other_name,
+        'when_text': when_text,
+        'page_url': page_url,
+        'withdrawn': withdrawn,
+    })
+    _send(to_email, 'Your Baymax appointment is booked', body,
+          attachments=[('baymax-appointment.ics', ics_text, 'text/calendar')])
+
+
+def send_cancellation_email(to_email: str, name: str, other_name: str, when_text: str, ics_text: str,
+                            page_url: str, by_reader: bool) -> None:
+    """Say an upcoming appointment is off. by_reader: the person reading this is the one who cancelled."""
+    body = render_to_string('emails/booking_cancelled.txt', {
+        'name': name,
+        'other_name': other_name,
+        'when_text': when_text,
+        'page_url': page_url,
+        'by_reader': by_reader,
+    })
+    _send(to_email, 'Your Baymax appointment is cancelled', body,
+          attachments=[('baymax-cancelled.ics', ics_text, 'text/calendar')])

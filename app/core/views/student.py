@@ -10,7 +10,9 @@ from core import ml
 from core.agents.triage_agent import TriageAgent
 from django.contrib.auth.hashers import is_password_usable
 
+from core.booking import BookingError, book_slot, lock_professional, open_slots, reopen_slot
 from core.components import (
+    APPOINTMENT_SLOT_MINUTES,
     SCREENING_NOTICE,
     QUESTION_COLS,
     QUESTION_COUNT,
@@ -23,10 +25,15 @@ from core.components import (
     STATUS_STABLE,
 )
 from core.db import connect_db, get_current_semester
-from core.email_utils import EmailSendError, send_session_ended_email
+from core.email_utils import (
+    EmailSendError,
+    send_booking_email,
+    send_cancellation_email,
+    send_session_ended_email,
+)
 from core.reminders import local_now
 from core.session_rule import current_session, lock_student
-from core.utils import format_appointment_time, safe_reverse
+from core.utils import format_appointment_time, make_appointment_ics, safe_reverse
 from core.views.auth import login_required_role
 
 logger = logging.getLogger(__name__)
@@ -125,6 +132,13 @@ def status(request):
             ai_pending = not agent.is_cooling_down(user_id, semester)
         if current['final_status'] != STATUS_STABLE:
             recommended = agent.recommend_professional(user_id)
+    if recommended:
+        conn = connect_db()
+        try:
+            with conn.cursor() as cur:
+                recommended['has_free_times'] = recommended['id'] in open_slots(cur, local_now())
+        finally:
+            conn.close()
 
     # Support note: a Critical result, or any answer above 0 on the self-harm question.
     needs_support_note = bool(current) and (
@@ -440,6 +454,7 @@ def help_page(request):
                 (user_id,),
             )
             sessions = cur.fetchall()
+            slots = {} if sessions else open_slots(cur, local_now())
     finally:
         conn.close()
 
@@ -454,8 +469,12 @@ def help_page(request):
         last = latest.get(pro['id'])
         pro['last_status'] = last['status'] if last else None
         pro['scheduled_at'] = last['scheduled_at'] if last else None
+        pro['slots'] = slots.get(pro['id'], [])
         pro['can_request'] = not sessions and pro['last_status'] not in ('pending', 'accepted')
 
+    now = local_now()
+    for item in sessions:
+        item['upcoming'] = bool(item['scheduled_at']) and item['scheduled_at'] > now
     return render(request, 'student/help.html', {'professionals': professionals, 'sessions': sessions})
 
 
@@ -507,13 +526,69 @@ def help_request(request, professional_id):
 
 @login_required_role(ROLE_STUDENT)
 @require_POST
+def help_book(request):
+    """Book a published free time. It is confirmed straight away."""
+    user_id = request.session['user_id']
+    try:
+        slot_id = int(request.POST.get('slot_id', ''))
+    except ValueError:
+        messages.error(request, 'Please choose a time.')
+        return redirect('student_help')
+
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            booking = book_slot(cur, user_id, slot_id, local_now())
+        conn.commit()
+    except BookingError as refusal:
+        messages.info(request, str(refusal))
+        return redirect('student_help')
+    finally:
+        conn.close()         # closing without a commit undoes anything half done
+
+    when_text = format_appointment_time(booking['when'])
+    messages.success(request, f"Booked. You are seeing {booking['professional_name']} on {when_text}.")
+    _email_booking(request, booking, when_text)
+    return redirect('student_help')
+
+
+def _email_booking(request, booking, when_text):
+    """Both people get a confirmation. A mail problem never undoes the booking."""
+    student_name, pro_name = request.session['user_name'], booking['professional_name']
+    copies = (
+        (request.session['email'], student_name, pro_name, 'student_help', booking['withdrawn']),
+        (booking['professional_email'], pro_name, student_name, 'professional_appointments', 0),
+    )
+    for to_email, name, other, page, withdrawn in copies:
+        try:
+            send_booking_email(
+                to_email, name, other, when_text,
+                make_appointment_ics(booking['id'], booking['when'], other, APPOINTMENT_SLOT_MINUTES),
+                request.build_absolute_uri(safe_reverse(page)), withdrawn,
+            )
+        except EmailSendError:
+            messages.warning(request, f'The booking is saved, but the email to {name} could not be sent.')
+
+
+@login_required_role(ROLE_STUDENT)
+@require_POST
 def help_end_session(request, appointment_id):
-    """The student ends their own session, so nobody is ever stuck with one professional."""
+    """
+    The student ends their own session, so nobody is ever stuck with one professional.
+    Before the start time this cancels the appointment.
+    """
     user_id = request.session['user_id']
     now = local_now()
     conn = connect_db()
     try:
         with conn.cursor() as cur:
+            cur.execute(
+                "SELECT professional_id FROM appointments WHERE id = %s AND student_id = %s",
+                (appointment_id, user_id),
+            )
+            own = cur.fetchone()
+            if own:
+                lock_professional(cur, own['professional_id'])
             lock_student(cur, user_id)
             cur.execute(
                 "UPDATE appointments SET status = CASE WHEN scheduled_at > %s THEN 'cancelled' ELSE 'completed' END "
@@ -524,6 +599,8 @@ def help_end_session(request, appointment_id):
             ended = cur.fetchone()
             pro = None
             if ended:
+                if ended['scheduled_at'] and ended['scheduled_at'] > now:
+                    reopen_slot(cur, appointment_id)
                 cur.execute("SELECT full_name, email, is_active FROM users WHERE id = %s", (ended['professional_id'],))
                 pro = cur.fetchone()
         conn.commit()
@@ -534,19 +611,37 @@ def help_end_session(request, appointment_id):
         messages.info(request, 'That session has already ended.')
         return redirect('student_help')
 
-    messages.success(request, f"Your sessions with {pro['full_name']} have ended. "
-                              "You can now request another professional.")
+    student_name = request.session['user_name']
+    upcoming = ended['scheduled_at'] if ended['scheduled_at'] and ended['scheduled_at'] > now else None
+    if upcoming:
+        messages.success(request, f"Your appointment with {pro['full_name']} is cancelled. "
+                                  "You can now choose another time or professional.")
+    else:
+        messages.success(request, f"Your sessions with {pro['full_name']} have ended. "
+                                  "You can now request another professional.")
+
+    when_text = format_appointment_time(upcoming) if upcoming else ''
     if pro['is_active']:
-        upcoming = ended['scheduled_at'] if ended['scheduled_at'] and ended['scheduled_at'] > now else None
+        ics = ''
+        if upcoming:
+            ics = make_appointment_ics(appointment_id, upcoming, student_name, APPOINTMENT_SLOT_MINUTES,
+                                       cancelled=True)
         try:
-            send_session_ended_email(
-                pro['email'], pro['full_name'], request.session['user_name'],
-                format_appointment_time(upcoming) if upcoming else '',
-            )
+            send_session_ended_email(pro['email'], pro['full_name'], student_name, when_text, ics)
         except EmailSendError:
             if upcoming:
                 messages.warning(request, f"We could not email {pro['full_name']}. Please tell them you "
                                           "will not attend.")
+    if upcoming:
+        try:
+            send_cancellation_email(
+                request.session['email'], student_name, pro['full_name'], when_text,
+                make_appointment_ics(appointment_id, upcoming, pro['full_name'], APPOINTMENT_SLOT_MINUTES,
+                                     cancelled=True),
+                request.build_absolute_uri(safe_reverse('student_help')), by_reader=True,
+            )
+        except EmailSendError:
+            logger.warning('Cancellation copy for appointment %s was not sent', appointment_id)
     return redirect('student_help')
 
 

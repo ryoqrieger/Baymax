@@ -1,0 +1,12 @@
+{% autoescape off %}Hi {{ name }},
+
+{% if by_reader %}You cancelled your appointment with {{ other_name }}:{% else %}{{ other_name }} cancelled this appointment with you:{% endif %}
+
+    {{ when_text }}
+
+If it is in your calendar, open the attached file to remove it, or delete the entry yourself.
+
+{{ page_url }}
+
+— Baymax
+{% endautoescape %}

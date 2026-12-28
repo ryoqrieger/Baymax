@@ -22,7 +22,7 @@
       {% if appointment.scheduled_at %}<p class="body-lg mt-sm">📅 {{ appointment.scheduled_at|date:"D j M Y, g:i A" }}</p>{% endif %}
       {% if appointment.status == 'declined' %}<p class="body-sm mt-sm">You declined this request. The student’s answers are no longer shown.</p>{% endif %}
       {% if appointment.status == 'completed' %}<p class="body-sm mt-sm">This session has ended. The student’s answers are no longer shown.</p>{% endif %}
-      {% if appointment.status == 'cancelled' %}<p class="body-sm mt-sm">This request was withdrawn. The student’s answers are no longer shown.</p>{% endif %}
+      {% if appointment.status == 'cancelled' %}<p class="body-sm mt-sm">This was withdrawn or cancelled. The student’s answers are no longer shown.</p>{% endif %}
     </div>
 
     {% if appointment.status == 'pending' %}
@@ -40,6 +40,15 @@
       <form class="mt-sm" method="post" action="{% url 'professional_appointment_decline' appointment_id=appointment.id %}">
         {% csrf_token %}
         <button class="btn btn-ghost btn-outlined btn-sm" type="submit">Decline request</button>
+      </form>
+    </div>
+    {% elif appointment.status == 'accepted' and upcoming %}
+    <div class="card card-static">
+      <div class="label mb-sm">Can’t make it?</div>
+      <p class="body-sm">Cancelling emails you and the student, and removes this time from your availability. Their answers will no longer be visible to you.</p>
+      <form class="mt-sm" method="post" action="{% url 'professional_appointment_cancel' appointment_id=appointment.id %}">
+        {% csrf_token %}
+        <button class="btn btn-ghost btn-outlined btn-sm" type="submit">Cancel appointment</button>
       </form>
     </div>
     {% elif appointment.status == 'accepted' %}

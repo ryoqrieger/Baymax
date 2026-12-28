@@ -173,7 +173,9 @@ class EndSessionTests(Base):
     def test_ending_before_the_time_tells_the_professional_it_will_not_happen(self):
         self.use(self.ended(datetime(2035, 1, 2, 10, 0)), self.PRO)
         self.post(self.URL)
-        message, = mail.outbox
+        message, copy = mail.outbox
+        self.assertEqual(copy.to, ['anika@student.example.edu'])
+        self.assertIn('You cancelled your appointment with Dr Other', copy.body)
         self.assertEqual(message.to, ['o@x.edu'])
         self.assertIn('Anika Rahman has ended', message.body)
         self.assertIn('will not take place', message.body)
@@ -188,7 +190,7 @@ class EndSessionTests(Base):
         self.use(self.ended(datetime(2035, 1, 2, 10, 0)),
                  ('SELECT full_name, email, is_active', {'full_name': 'D', 'email': 'o@x.edu', 'is_active': False}))
         self.post(self.URL)
-        self.assertEqual(mail.outbox, [])
+        self.assertEqual([m.to for m in mail.outbox], [['anika@student.example.edu']])
 
     def test_it_must_be_a_post(self):
         self.use()

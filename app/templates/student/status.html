@@ -36,10 +36,14 @@
       <div class="recommendation">
         <span class="body-sm fw-semibold">🧑‍⚕️ Recommended for you:</span>
         <span class="body-sm">{{ recommended.full_name }} · {{ recommended.specialization }}</span>
+        {% if recommended.has_free_times %}
+        <a class="btn btn-accent btn-sm mt-sm" href="{{ help_url }}">Book a free time</a>
+        {% else %}
         <form class="mt-sm" method="post" action="{% url 'student_help_request' professional_id=recommended.id %}">
           {% csrf_token %}
           <button class="btn btn-accent btn-sm" type="submit">Request appointment</button>
         </form>
+        {% endif %}
       </div>
       {% endif %}
       {% if help_url and current.final_status != 'Stable' %}

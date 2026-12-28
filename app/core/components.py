@@ -285,6 +285,7 @@ APPOINTMENT_STATUS_BADGES = {
     'declined': ('Declined', 'badge-muted'),
     'cancelled': ('Withdrawn', 'badge-muted'),
 }
+APPOINTMENT_CANCELLED_BADGE = ('Cancelled', 'badge-muted')   # 'cancelled' rows that had a time booked
 
 # ── Appointment actions (Sprint 4) ────────────────────────────────────
 APPOINTMENT_SLOT_MINUTES = 60          # two accepted appointments may not be closer than this
@@ -298,6 +299,8 @@ CRON_SECRET_MIN_LENGTH = 16
 # ── Sessions and free times (Sprint 11) ──────────────────────────────────────
 STUDENT_SESSION_LOCK = 1101         # first key of the two-part advisory lock taken per student
 SLOT_MAX_REPEAT_WEEKS = 8           # one form submit can repeat a time for this many weeks
+BOOKING_CLOSES_HOURS = 2            # a free time can no longer be booked this close to its start
+BOOKING_MAX_CANCELS_PER_HOUR = 3    # stops book/cancel loops that would flood a professional with email
 
 DATETIME_INPUT_FORMAT = '%Y-%m-%dT%H:%M'   # what <input type="datetime-local"> submits
 SCALE_MAX_SCORES = {'PSS-10': 40, 'GAD-7': 21, 'PHQ-9': 27}

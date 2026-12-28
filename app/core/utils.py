@@ -14,6 +14,8 @@ from django.urls import NoReverseMatch, reverse
 from core.db import connect_db
 
 from core.components import (
+    APPOINTMENT_CANCELLED_BADGE,
+    APPOINTMENT_STATUS_BADGES,
     PASSWORD_LINK_SALT,
     PASSWORD_LINK_TTL_SECONDS,
     ALERT_TYPE_LABELS,
@@ -363,6 +365,13 @@ def password_link_matches(fingerprint: str, stored_password: str) -> bool:
 
 # ── Appointment emails: time wording and the calendar file (Sprint 10) ────────
 
+def appointment_badge(row):
+    """(label, css class). A cancelled row that had a time was a real appointment, not just a request."""
+    if row['status'] == 'cancelled' and row.get('scheduled_at'):
+        return APPOINTMENT_CANCELLED_BADGE
+    return APPOINTMENT_STATUS_BADGES[row['status']]
+
+
 def format_appointment_time(when: datetime) -> str:
     """A stored (local, naive) appointment time as people read it, with the time zone named."""
     return f"{when:%A %d %B %Y, %I:%M %p} ({settings.TIME_ZONE} time)"
@@ -393,9 +402,10 @@ def _ics_fold(line: str) -> str:
 
 
 def make_appointment_ics(appointment_id: int, starts_local: datetime, professional_name: str,
-                         minutes: int, now: datetime = None) -> str:
+                         minutes: int, now: datetime = None, cancelled: bool = False) -> str:
     """
-    A calendar file (.ics) for one accepted appointment.
+    A calendar file (.ics) for one accepted appointment, or its cancellation.
+    `professional_name` is whoever the reader is meeting (a student, in a professional's copy).
 
     Appointment times are stored as local Asia/Dhaka-style naive timestamps. The file
     uses fixed UTC times, so every calendar app shows the right local time with no
@@ -412,7 +422,7 @@ def make_appointment_ics(appointment_id: int, starts_local: datetime, profession
         'VERSION:2.0',
         'PRODID:-//Baymax//Appointments//EN',
         'CALSCALE:GREGORIAN',
-        'METHOD:PUBLISH',
+        'METHOD:CANCEL' if cancelled else 'METHOD:PUBLISH',
         'BEGIN:VEVENT',
         f'UID:baymax-appointment-{appointment_id}@{domain}',
         f'DTSTAMP:{stamp.strftime(fmt)}',
@@ -420,7 +430,8 @@ def make_appointment_ics(appointment_id: int, starts_local: datetime, profession
         f'DTEND:{end_utc.strftime(fmt)}',
         f'SUMMARY:{_ics_escape("Baymax appointment with " + professional_name)}',
         f'DESCRIPTION:{_ics_escape("Your Baymax appointment with " + professional_name + ".")}',
-        'STATUS:CONFIRMED',
+        'STATUS:CANCELLED' if cancelled else 'STATUS:CONFIRMED',
+        f'SEQUENCE:{1 if cancelled else 0}',
         'END:VEVENT',
         'END:VCALENDAR',
     ]

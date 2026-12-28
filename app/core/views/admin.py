@@ -12,7 +12,6 @@ from core.components import (
     ADMIN_APPOINTMENT_TABS,
     ADMIN_CREATABLE_ROLES,
     ALL_ROLES,
-    APPOINTMENT_STATUS_BADGES,
     DEFAULT_ADMIN_APPOINTMENT_TAB,
     EMAIL_MAX,
     FULL_NAME_MAX,
@@ -27,6 +26,7 @@ from core.db import connect_db, get_current_semester
 from core.agents.reset_agent import ResetAgent, TransitionError
 from core.email_utils import EmailSendError, send_password_set_email
 from core.utils import (
+    appointment_badge,
     get_page_range, make_password_link_token, parse_page, safe_reverse, total_pages_for,
 )
 from core.views.auth import login_required_role
@@ -391,7 +391,7 @@ def appointments(request):
         conn.close()
 
     for row in rows:
-        row['status_label'], row['status_badge'] = APPOINTMENT_STATUS_BADGES[row['status']]
+        row['status_label'], row['status_badge'] = appointment_badge(row)
     return render(request, 'admin/appointments.html', {
         'rows': rows,
         'tabs': [{'key': key, 'label': label, 'count': counts[key], 'active': key == tab}

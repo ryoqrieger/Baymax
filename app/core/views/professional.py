@@ -6,10 +6,10 @@ from django.http import Http404
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods, require_POST
 
+from core.booking import lock_professional, remove_slot
 from core.components import (
     APPOINTMENT_MAX_DAYS_AHEAD,
     APPOINTMENT_SLOT_MINUTES,
-    APPOINTMENT_STATUS_BADGES,
     APPOINTMENT_TABS,
     DEFAULT_APPOINTMENT_TAB,
     DATETIME_INPUT_FORMAT,
@@ -22,10 +22,16 @@ from core.components import (
     STATUS_CONTENT,
 )
 from core.db import connect_db, get_current_semester
-from core.email_utils import EmailSendError, send_appointment_accepted_email, send_appointment_declined_email
+from core.email_utils import (
+    EmailSendError,
+    send_appointment_accepted_email,
+    send_appointment_declined_email,
+    send_cancellation_email,
+)
 from core.reminders import local_now
 from core.session_rule import current_session, lock_student, withdraw_pending_requests
 from core.utils import (
+    appointment_badge,
     answer_groups, format_appointment_time, get_page_range, list_semesters, make_appointment_ics, parse_page,
     pick_semester, safe_reverse,
     scale_scores, semester_alerts, semester_overview, semester_overview_empty, total_pages_for,
@@ -51,7 +57,7 @@ _ROW_SELECT = (
 def _decorate(rows):
     """Add the display label, badge class and detail link to each appointment row."""
     for row in rows:
-        row['status_label'], row['status_badge'] = APPOINTMENT_STATUS_BADGES[row['status']]
+        row['status_label'], row['status_badge'] = appointment_badge(row)
         row['detail_url'] = safe_reverse('professional_appointment', appointment_id=row['id'])
     return rows
 
@@ -214,8 +220,8 @@ def appointment_detail(request, appointment_id):
     finally:
         conn.close()
 
-    appointment['status_label'], appointment['status_badge'] = APPOINTMENT_STATUS_BADGES[appointment['status']]
-    context = {'appointment': appointment, 'result': None}
+    appointment['status_label'], appointment['status_badge'] = appointment_badge(appointment)
+    context = {'appointment': appointment, 'result': None, 'upcoming': _is_upcoming(appointment)}
     if result:
         answers = {column: result[column] for column in QUESTION_COLS}
         content = STATUS_CONTENT.get(result['final_status'], {})
@@ -232,6 +238,11 @@ def appointment_detail(request, appointment_id):
         'list_url': safe_reverse('professional_appointments'),
     })
     return render(request, 'professional/appointment_detail.html', context)
+
+
+def _is_upcoming(appointment):
+    return (appointment['status'] == 'accepted' and bool(appointment['scheduled_at'])
+            and appointment['scheduled_at'] > local_now())
 
 
 def _back_to(appointment_id):
@@ -378,7 +389,70 @@ def appointment_decline(request, appointment_id):
 @login_required_role(ROLE_PROFESSIONAL)
 @require_POST
 def appointment_release(request, appointment_id):
+    # Releasing before the start would drop the appointment without telling the student.
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            appointment = _fetch_own_appointment(cur, appointment_id, request.session['user_id'])
+    finally:
+        conn.close()
+    if appointment and _is_upcoming(appointment):
+        messages.error(request, 'This appointment has not started yet. Use “Cancel appointment” instead.')
+        return _back_to(appointment_id)
     return _change_status(request, appointment_id, 'accepted', 'completed', '{name} has been released and moved to Completed.')
+
+
+@login_required_role(ROLE_PROFESSIONAL)
+@require_POST
+def appointment_cancel(request, appointment_id):
+    """Call off an accepted appointment before it starts. Both people are emailed."""
+    pro_id = request.session['user_id']
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            appointment = _fetch_own_appointment(cur, appointment_id, pro_id)
+            if appointment is None:
+                raise Http404('Appointment not found')
+            lock_professional(cur, pro_id)
+            lock_student(cur, appointment['student_id'])
+            cur.execute(
+                "UPDATE appointments SET status = 'cancelled', is_new = FALSE "
+                "WHERE id = %s AND professional_id = %s AND status = 'accepted' AND scheduled_at > %s "
+                "RETURNING scheduled_at",
+                (appointment_id, pro_id, local_now()),
+            )
+            done = cur.fetchone()
+            if done:
+                remove_slot(cur, appointment_id)
+        conn.commit()
+    finally:
+        conn.close()
+
+    if not done:
+        messages.error(request, 'Only an accepted appointment that has not started can be cancelled.')
+        return _back_to(appointment_id)
+
+    messages.success(request, f"Cancelled. {appointment['student_name']} can now choose another time.")
+    _email_cancelled(request, appointment, done['scheduled_at'])
+    return _back_to(appointment_id)
+
+
+def _email_cancelled(request, appointment, when):
+    """Email both people after the cancellation is saved. A mail problem never undoes it."""
+    student_name, pro_name = appointment['student_name'], request.session['user_name']
+    copies = (
+        (appointment['student_email'], student_name, pro_name, 'student_help', False),
+        (request.session['email'], pro_name, student_name, 'professional_appointments', True),
+    )
+    for to_email, name, other, page, by_reader in copies:
+        try:
+            send_cancellation_email(
+                to_email, name, other, format_appointment_time(when),
+                make_appointment_ics(appointment['id'], when, other, APPOINTMENT_SLOT_MINUTES, cancelled=True),
+                request.build_absolute_uri(safe_reverse(page)), by_reader=by_reader,
+            )
+        except EmailSendError:
+            messages.warning(request, f'The appointment is cancelled, but the email to {name} could not be sent.')
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -488,11 +562,21 @@ def availability(request):
                 (pro_id, local_now()),
             )
             slots = cur.fetchall()
+            cur.execute(
+                "SELECT a.id, a.scheduled_at, u.full_name AS student_name FROM availability_slots sl "
+                "JOIN appointments a ON a.id = sl.appointment_id "
+                "JOIN users u ON u.id = a.student_id "
+                "WHERE sl.professional_id = %s AND a.status = 'accepted' AND a.scheduled_at > %s "
+                "ORDER BY a.scheduled_at",
+                (pro_id, local_now()),
+            )
+            booked = cur.fetchall()
     finally:
         conn.close()
 
     return render(request, 'professional/availability.html', {
         'slots': slots,
+        'booked': booked,
         'max_weeks': SLOT_MAX_REPEAT_WEEKS,
         'slot_minutes': APPOINTMENT_SLOT_MINUTES,
     })
