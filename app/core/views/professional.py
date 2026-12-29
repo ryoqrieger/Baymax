@@ -4,6 +4,8 @@ from datetime import datetime, timedelta
 from django.contrib import messages
 from django.http import Http404
 from django.shortcuts import redirect, render
+from django.views.decorators.cache import never_cache
+from django.views.decorators.debug import sensitive_post_parameters
 from django.views.decorators.http import require_http_methods, require_POST
 
 from core.booking import lock_professional, remove_slot
@@ -14,6 +16,7 @@ from core.components import (
     DEFAULT_APPOINTMENT_TAB,
     DATETIME_INPUT_FORMAT,
     DEPARTMENT_AT_RISK_PCT,
+    NOTE_MAX,
     PAGE_SIZE,
     QUESTION_COLS,
     ROLE_PROFESSIONAL,
@@ -28,6 +31,7 @@ from core.email_utils import (
     send_appointment_declined_email,
     send_cancellation_email,
 )
+from core.notes import add_note, delete_note, list_notes, notes_available
 from core.reminders import local_now
 from core.session_rule import current_session, lock_student, withdraw_pending_requests
 from core.utils import (
@@ -189,6 +193,7 @@ def _fetch_own_appointment(cur, appointment_id, pro_id):
 
 
 @login_required_role(ROLE_PROFESSIONAL)
+@never_cache
 def appointment_detail(request, appointment_id):
     pro_id = request.session['user_id']
     answer_columns = ', '.join(QUESTION_COLS)      # constant column names, never user input
@@ -207,6 +212,10 @@ def appointment_detail(request, appointment_id):
                 )
                 conn.commit()
                 appointment['is_new'] = False
+
+            notes = []
+            if appointment['status'] == 'accepted':                   # notes open with the relationship
+                notes = list_notes(cur, pro_id, appointment['student_id'])
 
             result = None
             if appointment['status'] in ('pending', 'accepted'):      # answers are visible only while open
@@ -236,6 +245,9 @@ def appointment_detail(request, appointment_id):
         'now_input': datetime.now().strftime(DATETIME_INPUT_FORMAT),
         'slot_minutes': APPOINTMENT_SLOT_MINUTES,
         'list_url': safe_reverse('professional_appointments'),
+        'notes': notes,
+        'notes_ready': notes_available(),
+        'note_max': NOTE_MAX,
     })
     return render(request, 'professional/appointment_detail.html', context)
 
@@ -453,6 +465,56 @@ def _email_cancelled(request, appointment, when):
             )
         except EmailSendError:
             messages.warning(request, f'The appointment is cancelled, but the email to {name} could not be sent.')
+
+
+# ════════════════════════════════════════════════════════════════════
+#  PRIVATE NOTES
+# ════════════════════════════════════════════════════════════════════
+
+def _with_own_appointment(request, appointment_id, change):
+    """Run `change(cur, pro_id, student_id)` for the professional's own appointment and save."""
+    pro_id = request.session['user_id']
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            appointment = _fetch_own_appointment(cur, appointment_id, pro_id)
+            if appointment is None:
+                raise Http404('Appointment not found')
+            done = appointment['status'] == 'accepted' and change(cur, pro_id, appointment['student_id'])
+        conn.commit()
+    finally:
+        conn.close()
+    return done
+
+
+@login_required_role(ROLE_PROFESSIONAL)
+@require_POST
+@sensitive_post_parameters('body')
+def note_add(request, appointment_id):
+    text = request.POST.get('body', '').replace('\r\n', '\n').strip()
+    if not text:
+        messages.error(request, 'Write something before saving the note.')
+    elif len(text) > NOTE_MAX:
+        messages.error(request, f'A note can be at most {NOTE_MAX} characters.')
+    elif not notes_available():
+        messages.error(request, 'Private notes are not set up on this site yet.')
+    elif _with_own_appointment(request, appointment_id,
+                               lambda cur, pro, student: add_note(cur, pro, student, text, local_now())):
+        messages.success(request, 'Note saved.')
+    else:
+        messages.error(request, 'Notes can only be added while you are seeing this student.')
+    return _back_to(appointment_id)
+
+
+@login_required_role(ROLE_PROFESSIONAL)
+@require_POST
+def note_delete(request, appointment_id, note_id):
+    if _with_own_appointment(request, appointment_id,
+                             lambda cur, pro, student: delete_note(cur, pro, student, note_id)):
+        messages.success(request, 'Note deleted.')
+    else:
+        messages.error(request, 'That note could not be deleted.')
+    return _back_to(appointment_id)
 
 
 # ════════════════════════════════════════════════════════════════════

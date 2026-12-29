@@ -63,6 +63,46 @@
     {% endif %}
   </div>
 
+  {% if appointment.status == 'accepted' %}
+  <div class="section">
+    <h2 class="display-md section-title">🔒 Your private notes</h2>
+    {% if notes_ready %}
+    <div class="card card-static mb-md">
+      <form method="post" action="{% url 'professional_note_add' appointment_id=appointment.id %}">
+        {% csrf_token %}
+        <label class="form-label" for="note-body">New note</label>
+        <textarea class="input" id="note-body" name="body" maxlength="{{ note_max }}" required></textarea>
+        <p class="form-hint">Only you can open these. They are hidden when the session ends and come back if this student returns.</p>
+        <button class="btn btn-accent btn-sm mt-sm" type="submit">Save note</button>
+      </form>
+    </div>
+    {% for note in notes %}
+    <div class="card card-static mb-md">
+      <div class="label mb-sm">{{ note.created_at|date:"D j M Y, g:i A" }}</div>
+      {% if note.text is None %}
+      <p class="body-sm">This note cannot be opened. The notes key has changed since it was saved.</p>
+      {% else %}
+      <p class="body-lg">{{ note.text|linebreaksbr }}</p>
+      {% endif %}
+      <details class="faq-item mt-sm">
+        <summary class="faq-q"><span>Delete this note</span><span class="faq-toggle">+</span></summary>
+        <div class="faq-a">
+          <form method="post" action="{% url 'professional_note_delete' appointment_id=appointment.id note_id=note.id %}">
+            {% csrf_token %}
+            <button class="btn btn-ghost btn-outlined btn-sm" type="submit">Yes, delete it</button>
+          </form>
+        </div>
+      </details>
+    </div>
+    {% empty %}
+    <p class="body-sm">No notes yet.</p>
+    {% endfor %}
+    {% else %}
+    <div class="card card-static"><p class="body-sm">Private notes are not set up on this site yet.</p></div>
+    {% endif %}
+  </div>
+  {% endif %}
+
   {% if appointment.status == 'pending' or appointment.status == 'accepted' %}
     {% if result %}
     <div class="section">

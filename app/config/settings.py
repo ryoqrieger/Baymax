@@ -179,6 +179,9 @@ SITE_ID = 1
 SITE_DOMAIN = _get_optional('SITE_DOMAIN')
 # The password Vercel sends with its scheduled reminder job. Without it, the job is refused.
 CRON_SECRET = _get_optional('CRON_SECRET')
+# Encrypts professionals' private notes. Without it the notes box is switched off.
+# Losing or changing it makes existing notes unreadable for good.
+NOTES_KEY = _get_optional('NOTES_KEY')
 LOGIN_URL = '/login/'
 
 ACCOUNT_LOGIN_METHODS = {'email'}

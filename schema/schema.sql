@@ -13,6 +13,7 @@
 DROP TABLE IF EXISTS analytics_alerts        CASCADE;
 DROP TABLE IF EXISTS event_rsvps             CASCADE;
 DROP TABLE IF EXISTS availability_slots      CASCADE;
+DROP TABLE IF EXISTS private_notes           CASCADE;
 DROP TABLE IF EXISTS events                  CASCADE;
 DROP TABLE IF EXISTS appointments            CASCADE;
 DROP TABLE IF EXISTS questionnaire_responses CASCADE;
@@ -116,6 +117,16 @@ CREATE TABLE availability_slots (
     created_at      TIMESTAMP DEFAULT NOW(),
     UNIQUE (professional_id, starts_at)
 );
+
+-- ── Private professional notes, encrypted by the app ─────
+CREATE TABLE private_notes (
+    id              SERIAL PRIMARY KEY,
+    professional_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    student_id      INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    body_encrypted  TEXT NOT NULL,
+    created_at      TIMESTAMP DEFAULT NOW()
+);
+CREATE INDEX idx_notes_owner ON private_notes (professional_id, student_id);
 
 -- ── Events and RSVPs ────────────────────────────────────────────────
 CREATE TABLE events (

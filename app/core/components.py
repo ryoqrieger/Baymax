@@ -299,6 +299,7 @@ CRON_SECRET_MIN_LENGTH = 16
 # ── Sessions and free times (Sprint 11) ──────────────────────────────────────
 STUDENT_SESSION_LOCK = 1101         # first key of the two-part advisory lock taken per student
 SLOT_MAX_REPEAT_WEEKS = 8           # one form submit can repeat a time for this many weeks
+NOTE_MAX = 4000                     # characters in one private note
 BOOKING_CLOSES_HOURS = 2            # a free time can no longer be booked this close to its start
 BOOKING_MAX_CANCELS_PER_HOUR = 3    # stops book/cancel loops that would flood a professional with email
 
@@ -362,7 +363,7 @@ DEFAULT_ADMIN_APPOINTMENT_TAB = 'active'
 BAYMAX_TABLES = (
     'users', 'students', 'professionals', 'questionnaire_responses', 'appointments',
     'events', 'event_rsvps', 'semester_schedule', 'semester_stats', 'analytics_alerts',
-    'availability_slots',
+    'availability_slots', 'private_notes',
 )
 DJANGO_TABLES = ('django_session', 'django_site', 'baymax_cache')
 SITE_DISPLAY_NAME = 'Baymax'     # the name setup_db writes into django_site
