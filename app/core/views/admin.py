@@ -8,6 +8,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
 
 from core.components import (
+    STATS_MIN_GROUP,
     ADMIN_ACCOUNT_LOCK_ID,
     ADMIN_APPOINTMENT_TABS,
     ADMIN_CREATABLE_ROLES,
@@ -488,6 +489,8 @@ def semester(request):
                 "ORDER BY sc.start_date DESC"
             )
             archived = cur.fetchall()
+            for row in archived:                       # same rule as the stats pages
+                row['too_few'] = 0 < row['total'] < STATS_MIN_GROUP
     finally:
         conn.close()
 

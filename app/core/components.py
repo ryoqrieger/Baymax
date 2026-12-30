@@ -319,8 +319,9 @@ DASHBOARD_ALERTS_MAX = 3               # latest alerts shown on the authority da
 DASHBOARD_EVENTS_MAX = 3               # next events shown on the authority dashboard
 
 # ── AnalyticsAgent safeguards (Sprint 5) ─────────────────────────────
-ALERT_MIN_RESPONDENTS = 5              # no campus-wide alert until at least this many students checked in
-ALERT_MIN_DEPARTMENT_RESPONDENTS = 3   # no department alert for a department smaller than this
+STATS_MIN_GROUP = 5                    # no figure is shown for a group of fewer students than this
+ALERT_MIN_RESPONDENTS = STATS_MIN_GROUP              # no campus-wide alert below this many check-ins
+ALERT_MIN_DEPARTMENT_RESPONDENTS = STATS_MIN_GROUP   # no department alert for a department smaller than this
 
 # ── Events management (Sprint 5) ─────────────────────────────────────
 EVENT_TITLE_MAX = 200

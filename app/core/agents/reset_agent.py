@@ -15,9 +15,9 @@ Only percentages, counts and a symptom/department name are sent to the AI, never
 """
 from core.agents.llm_client import LLMClient
 from core.agents.strategies import SemesterSummaryStrategy
-from core.components import ALERT_MIN_DEPARTMENT_RESPONDENTS
+from core.components import STATS_MIN_GROUP
 from core.db import connect_db, get_current_semester
-from core.utils import semester_overview, semester_overview_empty
+from core.utils import hide_small_groups, semester_overview, semester_overview_empty
 
 
 class TransitionError(Exception):
@@ -27,7 +27,7 @@ class TransitionError(Exception):
 def build_stats_data(semester: str, overview: dict) -> dict:
     """The figures for semester_stats and for the summary prompt. Pure function (easy to test)."""
     counts = {item['label'].lower(): item['count'] for item in overview.get('split', [])}
-    departments = [d for d in overview.get('departments', []) if d['total'] >= ALERT_MIN_DEPARTMENT_RESPONDENTS]
+    departments = [d for d in hide_small_groups(overview).get('departments', []) if not d.get('hidden')]
     top_department = min(departments, key=lambda d: (-d['at_risk_pct'], d['department']))['department'] if departments else None
     symptoms = overview.get('symptoms', [])
     return {
@@ -96,6 +96,8 @@ class ResetAgent:
 
     def _summary(self, data: dict):
         """(text, from_ai). With no check-ins there is nothing to summarise, so the AI is not asked."""
+        if 0 < data['total'] < STATS_MIN_GROUP:
+            return f"{data['semester']}: too few students checked in to report figures.", False
         if not data['total']:
             return self._strategy.build_fallback(data), False
         result = self._llm.chat_with_strategy(self._strategy, data)

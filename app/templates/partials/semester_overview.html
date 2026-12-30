@@ -22,6 +22,12 @@
           <thead><tr><th>Dept</th><th>Check-ins</th><th>Stable</th><th>Challenged</th><th>Critical</th><th>At risk</th></tr></thead>
           <tbody>
             {% for d in departments %}
+            {% if d.hidden %}
+            <tr>
+              <td><strong>{{ d.department }}</strong></td>
+              <td colspan="5">Hidden to protect students</td>
+            </tr>
+            {% else %}
             <tr>
               <td><strong>{{ d.department }}</strong></td>
               <td>{{ d.total }}</td>
@@ -30,11 +36,12 @@
               <td>{{ d.critical }}</td>
               <td class="td-nowrap">{{ d.at_risk_pct }}%{% if d.is_at_risk %} <span class="badge badge-critical">High</span>{% endif %}</td>
             </tr>
+            {% endif %}
             {% endfor %}
           </tbody>
         </table>
       </div>
-      <p class="body-sm mt-sm">“At risk” is the share of a department that is Challenged or Critical. “High” means above {{ at_risk_threshold }}%.</p>
+      <p class="body-sm mt-sm">“At risk” is the share of a department that is Challenged or Critical. “High” means above {{ at_risk_threshold }}%. Small departments are hidden, sometimes with one more, so that no student can be picked out.</p>
     </div>
 
     <div>

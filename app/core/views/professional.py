@@ -38,7 +38,7 @@ from core.utils import (
     appointment_badge,
     answer_groups, format_appointment_time, get_page_range, list_semesters, make_appointment_ics, parse_page,
     pick_semester, safe_reverse,
-    scale_scores, semester_alerts, semester_overview, semester_overview_empty, total_pages_for,
+    scale_scores, semester_alerts, public_overview, semester_overview_empty, visible_alerts, total_pages_for,
 )
 from core.views.auth import login_required_role
 
@@ -529,8 +529,9 @@ def stats(request):
             current = get_current_semester(cur)
             semesters = list_semesters(cur)
             semester = pick_semester(request.GET.get('semester'), semesters, current)
-            overview = semester_overview(cur, semester) if semester else semester_overview_empty()
+            overview = public_overview(cur, semester) if semester else semester_overview_empty()
             alerts = semester_alerts(cur, semester) if semester else []
+            alerts = visible_alerts(alerts, overview)
     finally:
         conn.close()
 

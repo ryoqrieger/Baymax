@@ -29,9 +29,10 @@ from core.utils import (
     pick_semester,
     safe_reverse,
     semester_alerts,
-    semester_overview,
+    public_overview,
     semester_overview_empty,
     semester_trend,
+    visible_alerts,
     total_pages_for,
 )
 from core.views.auth import login_required_role
@@ -45,8 +46,9 @@ def dashboard(request):
     try:
         with conn.cursor() as cur:
             semester = get_current_semester(cur)
-            overview = semester_overview(cur, semester) if semester else semester_overview_empty()
-            alerts = semester_alerts(cur, semester, include_dismissed=False)[:DASHBOARD_ALERTS_MAX] if semester else []
+            overview = public_overview(cur, semester) if semester else semester_overview_empty()
+            alerts = semester_alerts(cur, semester, include_dismissed=False) if semester else []
+            alerts = visible_alerts(alerts, overview)[:DASHBOARD_ALERTS_MAX]
             cur.execute(
                 "SELECT id, title, date, time, venue, rsvp_count FROM events "
                 "WHERE date >= CURRENT_DATE ORDER BY date, time"
@@ -78,13 +80,14 @@ def stats(request):
             current = get_current_semester(cur)
             semesters = list_semesters(cur)
             semester = pick_semester(request.GET.get('semester'), semesters, current)
-            overview = semester_overview(cur, semester) if semester else semester_overview_empty()
+            overview = public_overview(cur, semester) if semester else semester_overview_empty()
             if semester and semester == current and overview['total']:
                 _generate_alerts(request, semester, overview)
             alerts = semester_alerts(cur, semester) if semester else []
+            alerts = visible_alerts(alerts, overview)
             trend = semester_trend(cur)
             summary = None
-            if semester:
+            if semester and not overview.get('too_few'):     # an archived summary quotes the figures
                 cur.execute("SELECT llm_summary, compiled_at FROM semester_stats WHERE semester = %s", (semester,))
                 summary = cur.fetchone()
     finally:

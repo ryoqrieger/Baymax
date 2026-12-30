@@ -20,12 +20,11 @@ import logging
 from core.agents.llm_client import LLMClient
 from core.agents.strategies import AlertStrategyFactory
 from core.components import (
-    ALERT_MIN_DEPARTMENT_RESPONDENTS,
     ALERT_MIN_RESPONDENTS,
     CRITICAL_SURGE_PCT,
 )
 from core.db import connect_db
-from core.utils import semester_overview
+from core.utils import hide_small_groups, semester_overview
 
 logger = logging.getLogger(__name__)
 
@@ -35,6 +34,8 @@ def find_alerts(semester, overview, previous_semester=None, previous_overview=No
     Which alerts the figures call for: [{'alert_type', 'department', 'data'}].
     Pure function (no database, no AI) so it is easy to test.
     """
+    overview = hide_small_groups(overview)
+    previous_overview = hide_small_groups(previous_overview) if previous_overview else None
     total = overview.get('total', 0)
     if total < ALERT_MIN_RESPONDENTS:
         return []
@@ -62,7 +63,7 @@ def find_alerts(semester, overview, previous_semester=None, previous_overview=No
             })
 
     for row in overview['departments']:
-        if row['is_at_risk'] and row['total'] >= ALERT_MIN_DEPARTMENT_RESPONDENTS:
+        if row['is_at_risk']:             # hidden (small) departments are never at risk here
             found.append({
                 'alert_type': 'department_at_risk',
                 'department': row['department'],

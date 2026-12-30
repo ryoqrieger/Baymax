@@ -15,8 +15,8 @@
   <div class="grid-3">
     <div class="card stat-card accent-top-lavender">
       <div class="stat-label">Check-ins</div>
-      <div class="stat-value">{{ total }}</div>
-      <p class="stat-note">{% if total %}{{ at_risk_pct }}% are Challenged or Critical.{% else %}No check-ins yet this semester.{% endif %}</p>
+      <div class="stat-value">{% if too_few %}Under 5{% else %}{{ total }}{% endif %}</div>
+      <p class="stat-note">{% if total %}{{ at_risk_pct }}% are Challenged or Critical.{% elif too_few %}Figures appear from 5 check-ins, to protect privacy.{% else %}No check-ins yet this semester.{% endif %}</p>
     </div>
     <div class="card stat-card accent-top-peach">
       <div class="stat-label">Critical share</div>

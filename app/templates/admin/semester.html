@@ -70,6 +70,10 @@
     <div class="stack-sm">
       {% for a in archived %}
       <div class="card card-static">
+        {% if a.too_few %}
+        <span class="label">{{ a.semester }}</span>
+        <p class="body-sm mt-sm">Too few check-ins to show figures without identifying students.</p>
+        {% else %}
         <div class="btn-row">
           <span class="label">{{ a.semester }}</span>
           <span class="badge badge-lavender">{{ a.total }} check-in{{ a.total|pluralize }}</span>
@@ -78,6 +82,7 @@
           <span class="badge badge-critical">{{ a.critical }} Critical</span>
         </div>
         {% if a.llm_summary %}<p class="body-lg mt-sm">{{ a.llm_summary }}</p>{% endif %}
+        {% endif %}
         <p class="body-sm mt-sm">Archived {{ a.compiled_at|date:"j M Y" }}</p>
       </div>
       {% endfor %}

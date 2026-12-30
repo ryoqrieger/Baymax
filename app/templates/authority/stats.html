@@ -25,7 +25,9 @@
   </div>
   {% endif %}
 
-  {% if not total %}
+  {% if too_few %}
+  <div class="card card-static"><p class="body-lg">Fewer than 5 students have checked in, so no figures are shown. This protects their privacy.</p></div>
+  {% elif not total %}
   <div class="card card-static"><p class="body-lg">No check-ins have been submitted for this semester yet.</p></div>
   {% else %}
   {% include "partials/semester_overview.html" %}
@@ -39,6 +41,12 @@
         <thead><tr><th>Semester</th><th>Check-ins</th><th>Stable</th><th>Challenged</th><th>Critical</th><th>Critical %</th><th>At risk %</th></tr></thead>
         <tbody>
           {% for row in trend %}
+          {% if row.hidden %}
+          <tr>
+            <td><strong>{{ row.semester }}</strong></td>
+            <td colspan="6">Too few check-ins to show</td>
+          </tr>
+          {% else %}
           <tr>
             <td><strong>{{ row.semester }}</strong></td>
             <td>{{ row.total }}</td>
@@ -48,6 +56,7 @@
             <td>{{ row.critical_pct }}%</td>
             <td>{{ row.at_risk_pct }}%</td>
           </tr>
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>

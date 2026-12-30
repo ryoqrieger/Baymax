@@ -18,7 +18,9 @@
   </div>
   {% endif %}
 
-  {% if not total %}
+  {% if too_few %}
+  <div class="card card-static"><p class="body-lg">Fewer than 5 students have checked in, so no figures are shown. This protects their privacy.</p></div>
+  {% elif not total %}
   <div class="card card-static"><p class="body-lg">No check-ins have been submitted for this semester yet.</p></div>
   {% else %}
   {% include "partials/semester_overview.html" %}

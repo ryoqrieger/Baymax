@@ -14,6 +14,7 @@ from django.urls import NoReverseMatch, reverse
 from core.db import connect_db
 
 from core.components import (
+    STATS_MIN_GROUP,
     APPOINTMENT_CANCELLED_BADGE,
     APPOINTMENT_STATUS_BADGES,
     PASSWORD_LINK_SALT,
@@ -239,9 +240,55 @@ def semester_overview_empty() -> dict:
     return {'total': 0, 'split': [], 'departments': [], 'symptoms': [], 'self_harm_count': 0, 'self_harm_pct': 0}
 
 
+def hide_small_groups(overview: dict) -> dict:
+    """
+    The same figures with every group under STATS_MIN_GROUP taken out, so nobody's
+    status can be worked out from them. Safe to apply twice. Returns a new dict.
+
+    A campus total under the minimum hides everything. A small department is hidden,
+    and more are hidden with it until the hidden ones hold at least two departments
+    and STATS_MIN_GROUP students: otherwise "campus minus the visible rows" would
+    give the small one away.
+    """
+    total = overview.get('total', 0)
+    if overview.get('too_few') or 0 < total < STATS_MIN_GROUP:
+        return {**semester_overview_empty(), 'too_few': True}
+
+    rows = overview.get('departments', [])
+    by_size = sorted(rows, key=lambda row: (row.get('total') or 0, row['department']))
+    hidden = {row['department'] for row in rows if row.get('hidden') or row['total'] < STATS_MIN_GROUP}
+    for row in by_size:
+        if not hidden:
+            break
+        held = sum(r.get('total') or 0 for r in rows if r['department'] in hidden)
+        already = any(r.get('hidden') for r in rows)          # second pass: nothing left to add
+        if already or (len(hidden) >= 2 and held >= STATS_MIN_GROUP):
+            break
+        hidden.add(row['department'])
+
+    departments = [
+        {'department': row['department'], 'hidden': True, 'is_at_risk': False}
+        if row['department'] in hidden else row
+        for row in rows
+    ]
+    return {**overview, 'departments': departments}
+
+
+def public_overview(cur, semester) -> dict:
+    """The figures that may be shown on a page. Views use this, never semester_overview."""
+    return hide_small_groups(semester_overview(cur, semester))
+
+
+def visible_alerts(alerts: list, overview: dict) -> list:
+    """Drop stored department alerts whose department is hidden now (their text holds figures)."""
+    shown = {row['department'] for row in overview.get('departments', []) if not row.get('hidden')}
+    return [alert for alert in alerts
+            if not overview.get('too_few') and (not alert.get('department') or alert['department'] in shown)]
+
+
 def semester_overview(cur, semester) -> dict:
     """
-    Anonymous campus-wide figures for one semester, in three queries:
+    Complete campus-wide figures (small groups included) for storing and for alerts. Three queries:
     status split, per department, and every symptom at once (one aggregated query).
     """
     thresholds = _symptom_thresholds()
@@ -331,6 +378,9 @@ def semester_trend(cur) -> list:
     )
     rows = cur.fetchall()
     for row in rows:
+        if row['total'] < STATS_MIN_GROUP:                 # too few to show without identifying people
+            row.update(hidden=True, total=None, stable=None, challenged=None, critical=None)
+            continue
         row['critical_pct'] = percent(row['critical'], row['total'])
         row['at_risk_pct'] = percent(row['challenged'] + row['critical'], row['total'])
     return rows
