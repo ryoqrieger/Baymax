@@ -300,6 +300,8 @@ CRON_SECRET_MIN_LENGTH = 16
 STUDENT_SESSION_LOCK = 1101         # first key of the two-part advisory lock taken per student
 SLOT_MAX_REPEAT_WEEKS = 8           # one form submit can repeat a time for this many weeks
 NOTE_MAX = 4000                     # characters in one private note
+EMAIL_TIMEOUT_SECONDS = 10          # one mail server call never waits longer than this
+SEMESTER_EMAIL_BUDGET_SECONDS = 25  # closing a semester stops emailing after this and lists who is left
 BOOKING_CLOSES_HOURS = 2            # a free time can no longer be booked this close to its start
 BOOKING_MAX_CANCELS_PER_HOUR = 3    # stops book/cancel loops that would flood a professional with email
 

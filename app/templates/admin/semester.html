@@ -28,7 +28,8 @@
       <ol class="body-sm">
         {% if current %}
         <li>{{ current }}’s figures and an AI-written summary are archived.</li>
-        <li>Pending requests are declined and accepted appointments are marked completed.</li>
+        <li>Pending requests are declined.</li>
+        <li>Accepted appointments that have not started are cancelled ({{ open_appointments.upcoming|default:0 }} now) and both people are emailed. The rest are marked completed.</li>
         {% endif %}
         <li>The target semester becomes the active one.</li>
         <li>Nothing is deleted. Students start with an empty check-in and keep their history.</li>

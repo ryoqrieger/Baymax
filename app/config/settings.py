@@ -14,7 +14,7 @@ import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 
-from core.components import DB_CONN_MAX_AGE
+from core.components import DB_CONN_MAX_AGE, EMAIL_TIMEOUT_SECONDS
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # = app/
 
@@ -246,6 +246,7 @@ EMAIL_PORT = _get_int('EMAIL_PORT')
 EMAIL_USE_TLS = _get_bool('EMAIL_USE_TLS')
 EMAIL_HOST_USER = _get('EMAIL_HOST_USER')
 EMAIL_HOST_PASSWORD = _get('EMAIL_HOST_PASSWORD')
+EMAIL_TIMEOUT = EMAIL_TIMEOUT_SECONDS
 DEFAULT_FROM_EMAIL = _get('DEFAULT_FROM_EMAIL')
 
 # ── Machine-learning artifacts ────────────────────────────────────────────────

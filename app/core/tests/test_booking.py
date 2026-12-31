@@ -134,7 +134,19 @@ class HelpPageSlotTests(Base):
     def test_free_times_replace_the_request_button(self):
         html = self.page(self.FREE)
         self.assertIn('<option value="6">Wed 3 Jan 2035, 10:00 AM</option>', html)
+        self.assertNotIn('>Request appointment<', html)
+
+    def test_a_student_can_ask_for_a_different_time(self):
+        html = self.page(self.FREE)
+        self.assertIn('/student/help/request/8/', html)
+        self.assertIn('>Ask for a different time<', html)
+
+    def test_no_second_request_while_one_is_waiting(self):
+        waiting = ('SELECT DISTINCT ON (professional_id)',
+                   [{'professional_id': 8, 'status': 'pending', 'scheduled_at': None}])
+        html = self.page(self.FREE, waiting)
         self.assertNotIn('/student/help/request/8/', html)
+        self.assertIn('name="slot_id"', html)
 
     def test_without_free_times_the_request_button_stays(self):
         self.assertIn('/student/help/request/8/', self.page())

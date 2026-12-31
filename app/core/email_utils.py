@@ -135,7 +135,7 @@ def send_booking_email(to_email: str, name: str, other_name: str, when_text: str
 
 
 def send_cancellation_email(to_email: str, name: str, other_name: str, when_text: str, ics_text: str,
-                            page_url: str, by_reader: bool) -> None:
+                            page_url: str, by_reader: bool, semester_closed: bool = False) -> None:
     """Say an upcoming appointment is off. by_reader: the person reading this is the one who cancelled."""
     body = render_to_string('emails/booking_cancelled.txt', {
         'name': name,
@@ -143,6 +143,7 @@ def send_cancellation_email(to_email: str, name: str, other_name: str, when_text
         'when_text': when_text,
         'page_url': page_url,
         'by_reader': by_reader,
+        'semester_closed': semester_closed,
     })
     _send(to_email, 'Your Baymax appointment is cancelled', body,
           attachments=[('baymax-cancelled.ics', ics_text, 'text/calendar')])

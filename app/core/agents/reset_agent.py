@@ -17,6 +17,7 @@ from core.agents.llm_client import LLMClient
 from core.agents.strategies import SemesterSummaryStrategy
 from core.components import STATS_MIN_GROUP
 from core.db import connect_db, get_current_semester
+from core.reminders import local_now
 from core.utils import hide_small_groups, semester_overview, semester_overview_empty
 
 
@@ -52,7 +53,8 @@ class ResetAgent:
         """
         Do the transition. `expected_current` is the semester the admin saw on the page; if the
         active semester is no longer that one (someone else already did it), nothing happens.
-        Returns {'closed_semester', 'target', 'summary', 'from_ai', 'declined', 'completed'}.
+        Returns {'closed_semester', 'target', 'summary', 'from_ai', 'declined', 'completed', 'cancelled'}.
+        No email is sent here: the caller tells people after this has committed.
         """
         conn = connect_db()
         try:
@@ -113,6 +115,7 @@ class ResetAgent:
             raise TransitionError('The active semester has changed. Please review and try again.')
 
         declined = completed = 0
+        cancelled = []
         if current:
             cur.execute(
                 "INSERT INTO semester_stats (semester, total, stable, challenged, critical, at_risk_pct, llm_summary) "
@@ -126,9 +129,23 @@ class ResetAgent:
             cur.execute("UPDATE semester_schedule SET stats_compiled = TRUE WHERE semester = %s", (current,))
             cur.execute("UPDATE appointments SET status = 'declined', is_new = FALSE WHERE status = 'pending'")
             declined = cur.rowcount
+            # Appointments that have not started never happened: cancel them, and remember whom to tell.
+            cur.execute(
+                "UPDATE appointments a SET status = 'cancelled', is_new = FALSE FROM users s, users p "
+                "WHERE a.status = 'accepted' AND a.scheduled_at > %s "
+                "  AND s.id = a.student_id AND p.id = a.professional_id "
+                "RETURNING a.id, a.scheduled_at, "
+                "  s.full_name AS student_name, s.email AS student_email, s.is_active AS student_active, "
+                "  p.full_name AS professional_name, p.email AS professional_email, p.is_active AS professional_active",
+                (local_now(),),
+            )
+            cancelled = cur.fetchall()
+            if cancelled:          # the professionals are still free then, so those times open again
+                cur.execute("UPDATE availability_slots SET appointment_id = NULL WHERE appointment_id = ANY(%s)",
+                            ([row['id'] for row in cancelled],))
             cur.execute("UPDATE appointments SET status = 'completed' WHERE status = 'accepted'")
             completed = cur.rowcount
 
         cur.execute("UPDATE semester_schedule SET is_current = FALSE WHERE is_current = TRUE")
         cur.execute("UPDATE semester_schedule SET is_current = TRUE WHERE semester = %s", (target,))
-        return {'declined': declined, 'completed': completed}
+        return {'declined': declined, 'completed': completed, 'cancelled': cancelled}

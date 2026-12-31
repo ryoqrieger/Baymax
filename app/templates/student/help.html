@@ -65,6 +65,13 @@
             <button class="btn btn-sm btn-accent btn-block mt-sm" type="submit">Book this time</button>
           </form>
           <p class="form-hint">Booked straight away. {{ pro.full_name }} will be able to see your assessment results.</p>
+          {% if pro.can_request %}
+          <form method="post" action="{% url 'student_help_request' professional_id=pro.id %}">
+            {% csrf_token %}
+            <button class="btn btn-sm btn-ghost btn-outlined btn-block" type="submit">Ask for a different time</button>
+          </form>
+          <p class="form-hint">None of these suit you? Send a request and {{ pro.full_name }} will choose a time with you.</p>
+          {% endif %}
         {% elif pro.last_status == 'pending' %}
           <span class="badge badge-pending self-start">Request sent · waiting for reply</span>
         {% elif pro.last_status == 'accepted' %}
@@ -99,7 +106,7 @@
       </details>
       <details class="faq-item">
         <summary class="faq-q"><span>How does booking a time work?</span><span class="faq-toggle">+</span></summary>
-        <div class="faq-a"><p>Some professionals publish free times. Pick one and it is confirmed straight away. Booking closes 2 hours before the start. You can cancel before it starts; to move it, cancel and book another time.</p></div>
+        <div class="faq-a"><p>Some professionals publish free times. Pick one and it is confirmed straight away. Booking closes 2 hours before the start. You can cancel before it starts; to move it, cancel and book another time. If none of the times suit you, press Ask for a different time.</p></div>
       </details>
       <details class="faq-item">
         <summary class="faq-q"><span>Who can see my answers?</span><span class="faq-toggle">+</span></summary>

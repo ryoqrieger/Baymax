@@ -26,6 +26,8 @@ from core.components import (
 from core.db import connect_db, get_current_semester
 from core.agents.reset_agent import ResetAgent, TransitionError
 from core.email_utils import EmailSendError, send_password_set_email
+from core.reminders import local_now
+from core.semester_notices import send_closure_emails
 from core.utils import (
     appointment_badge,
     get_page_range, make_password_link_token, parse_page, safe_reverse, total_pages_for,
@@ -437,6 +439,20 @@ def events(request):
 #  SEMESTER TRANSITION
 # ════════════════════════════════════════════════════════════════════
 
+def _tell_about_cancellations(request, cancelled):
+    """Report upcoming appointments the transition cancelled, and email both people."""
+    if not cancelled:
+        return
+    messages.info(request, f"{len(cancelled)} upcoming appointment(s) were cancelled.")
+    missed = send_closure_emails(
+        cancelled,
+        request.build_absolute_uri(safe_reverse('student_help')),
+        request.build_absolute_uri(safe_reverse('professional_appointments')),
+    )
+    if missed:
+        messages.warning(request, f"These people were not emailed, so please tell them: {'; '.join(missed)}.")
+
+
 @login_required_role(ROLE_ADMIN)
 def semester(request):
     if request.method == 'POST':
@@ -455,6 +471,7 @@ def semester(request):
                    f"{result['declined']} pending request(s) were declined and {result['completed']} accepted appointment(s) completed. "
                    if result['closed_semester'] else '')
         messages.success(request, f"{closing}{result['target']} is now the active semester.")
+        _tell_about_cancellations(request, result.get('cancelled') or [])
         return redirect('admin_semester')
 
     conn = connect_db()
@@ -470,7 +487,10 @@ def semester(request):
                 checkins = cur.fetchone()['n']
             cur.execute(
                 "SELECT COUNT(*) FILTER (WHERE status = 'pending')  AS pending, "
-                "       COUNT(*) FILTER (WHERE status = 'accepted') AS accepted FROM appointments"
+                "       COUNT(*) FILTER (WHERE status = 'accepted') AS accepted, "
+                "       COUNT(*) FILTER (WHERE status = 'accepted' AND scheduled_at > %s) AS upcoming "
+                "FROM appointments",
+                (local_now(),),
             )
             open_appointments = cur.fetchone()
 

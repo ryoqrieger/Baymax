@@ -1,6 +1,6 @@
 {% autoescape off %}Hi {{ name }},
 
-{% if by_reader %}You cancelled your appointment with {{ other_name }}:{% else %}{{ other_name }} cancelled this appointment with you:{% endif %}
+{% if semester_closed %}The semester has closed, so your appointment with {{ other_name }} is cancelled:{% elif by_reader %}You cancelled your appointment with {{ other_name }}:{% else %}{{ other_name }} cancelled this appointment with you:{% endif %}
 
     {{ when_text }}
 
