@@ -1,11 +1,12 @@
 """Authority portal views (Sprint 5): dashboard, stats and, later, events."""
+import csv
 import logging
 from datetime import datetime
 
 from django.contrib import messages
-from django.http import Http404
+from django.http import Http404, HttpResponse
 from django.shortcuts import redirect, render
-from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_GET, require_POST
 
 from core.agents.analytics_agent import AnalyticsAgent
 
@@ -23,6 +24,9 @@ from core.components import (
 )
 from core.db import connect_db, get_current_semester
 from core.utils import (
+    department_history,
+    department_table,
+    figures_csv_rows,
     get_page_range,
     list_semesters,
     parse_page,
@@ -86,6 +90,7 @@ def stats(request):
             alerts = semester_alerts(cur, semester) if semester else []
             alerts = visible_alerts(alerts, overview)
             trend = semester_trend(cur)
+            departments_over_time = department_table(department_history(cur))
             summary = None
             if semester and not overview.get('too_few'):     # an archived summary quotes the figures
                 cur.execute("SELECT llm_summary, compiled_at FROM semester_stats WHERE semester = %s", (semester,))
@@ -101,10 +106,27 @@ def stats(request):
         'can_dismiss': True,
         'next_page': 'stats',
         'trend': trend,
+        'departments_over_time': departments_over_time,
         'summary': summary,
         'at_risk_threshold': DEPARTMENT_AT_RISK_PCT,
         **overview,
     })
+
+
+@login_required_role(ROLE_AUTHORITY)
+@require_GET
+def stats_csv(request):
+    """Combined figures for every semester as a spreadsheet file, small groups hidden."""
+    conn = connect_db()
+    try:
+        with conn.cursor() as cur:
+            rows = figures_csv_rows(semester_trend(cur), department_history(cur))
+    finally:
+        conn.close()
+    response = HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition'] = 'attachment; filename="baymax-figures.csv"'
+    csv.writer(response).writerows(rows)
+    return response
 
 
 def _generate_alerts(request, semester, overview):

@@ -59,6 +59,7 @@ urlpatterns = [
     path('professional/appointments/<int:appointment_id>/release/', professional.appointment_release, name='professional_appointment_release'),
     path('authority/dashboard/', authority.dashboard, name='authority_dashboard'),
     path('authority/stats/', authority.stats, name='authority_stats'),
+    path('authority/stats/figures.csv', authority.stats_csv, name='authority_stats_csv'),
     path('authority/events/', authority.events, name='authority_events'),
     path('authority/events/new/', authority.event_new, name='authority_event_new'),
     path('authority/events/<int:event_id>/edit/', authority.event_edit, name='authority_event_edit'),

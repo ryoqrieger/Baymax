@@ -386,6 +386,69 @@ def semester_trend(cur) -> list:
     return rows
 
 
+def department_history(cur) -> list:
+    """
+    (semester, figures) for every semester with check-ins, oldest first. Each one goes
+    through hide_small_groups, so a department is hidden here exactly when it is hidden
+    on that semester's own page. One query.
+    """
+    cur.execute(
+        "SELECT q.semester, s.department, COUNT(*) AS total, "
+        "  COUNT(*) FILTER (WHERE q.final_status = 'Stable')     AS stable, "
+        "  COUNT(*) FILTER (WHERE q.final_status = 'Challenged') AS challenged, "
+        "  COUNT(*) FILTER (WHERE q.final_status = 'Critical')   AS critical "
+        "FROM questionnaire_responses q "
+        "JOIN students s ON s.user_id = q.student_id "
+        "JOIN semester_schedule sc ON sc.semester = q.semester "
+        "GROUP BY q.semester, sc.start_date, s.department ORDER BY sc.start_date, s.department"
+    )
+    grouped = {}
+    for row in cur.fetchall():
+        row['at_risk_pct'] = percent(row['challenged'] + row['critical'], row['total'])
+        row['is_at_risk'] = row['at_risk_pct'] > DEPARTMENT_AT_RISK_PCT
+        grouped.setdefault(row.pop('semester'), []).append(row)
+    return [(semester, hide_small_groups({'total': sum(r['total'] for r in rows), 'departments': rows}))
+            for semester, rows in grouped.items()]
+
+
+def department_table(history: list) -> dict:
+    """The history as a grid: one row per department, one cell per semester (None = no check-ins)."""
+    cells = {(semester, row['department']): row
+             for semester, figures in history for row in figures.get('departments', [])}
+    too_few = {semester for semester, figures in history if figures.get('too_few')}
+    names = sorted({department for _, department in cells})
+    return {
+        'semesters': [semester for semester, _ in history],
+        'rows': [{'department': name,
+                  'cells': [{'hidden': True} if semester in too_few else cells.get((semester, name))
+                            for semester, _ in history]}
+                 for name in names],
+    }
+
+
+CSV_HEADER = ('semester', 'group', 'check_ins', 'stable', 'challenged', 'critical', 'at_risk_percent', 'note')
+
+
+def figures_csv_rows(trend: list, history: list) -> list:
+    """Rows for the authority download: the campus line, then departments, for each semester."""
+    departments = dict(history)
+    rows = [CSV_HEADER]
+    for campus in trend:
+        semester = campus['semester']
+        if campus.get('hidden'):
+            rows.append((semester, 'All students', '', '', '', '', '', 'too few check-ins to show'))
+            continue
+        rows.append((semester, 'All students', campus['total'], campus['stable'], campus['challenged'],
+                     campus['critical'], campus['at_risk_pct'], ''))
+        for row in departments.get(semester, {}).get('departments', []):
+            if row.get('hidden'):
+                rows.append((semester, row['department'], '', '', '', '', '', 'hidden to protect students'))
+            else:
+                rows.append((semester, row['department'], row['total'], row['stable'], row['challenged'],
+                             row['critical'], row['at_risk_pct'], ''))
+    return rows
+
+
 # ── Password-set links (Admin IT creates an account; the person sets their own password) ──
 
 def _password_fingerprint(stored_password: str) -> str:

@@ -64,6 +64,35 @@
   </div>
   {% endif %}
 
+  {% if departments_over_time.rows %}
+  <div class="section">
+    <h2 class="display-md section-title">Departments over time</h2>
+    <p class="body-sm mb-md">Share of each department at risk (Challenged or Critical), with the number of check-ins. “Hidden” protects small groups.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Department</th>{% for name in departments_over_time.semesters %}<th>{{ name }}</th>{% endfor %}</tr></thead>
+        <tbody>
+          {% for row in departments_over_time.rows %}
+          <tr>
+            <td><strong>{{ row.department }}</strong></td>
+            {% for cell in row.cells %}
+            <td>{% if cell is None %}–{% elif cell.hidden %}Hidden{% else %}{{ cell.at_risk_pct }}% of {{ cell.total }}{% endif %}</td>
+            {% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+
+  {% if trend %}
+  <div class="section">
+    <a class="btn btn-sm btn-ghost btn-outlined" href="{% url 'authority_stats_csv' %}">Download figures (CSV)</a>
+    <p class="form-hint">All semesters, combined figures only.</p>
+  </div>
+  {% endif %}
+
   <div class="section section-end">
     <h2 class="display-md section-title">Alerts</h2>
     {% if alerts %}
